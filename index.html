@@ -46,11 +46,11 @@ button{line-height:1.3}button:focus-visible,input:focus-visible,select:focus-vis
 .report-study-fallback{padding:8px 14px;margin:0;background:#eff8f3}
 #reportViewerContent:has(.report-study-fallback) iframe{height:auto;min-height:0;flex:1 1 auto}
 .report-study-links{flex:0 0 auto;padding:8px 14px;border-top:1px solid #cadbd1;background:#f2f8f4;color:#173f30}
-.report-study-links h3{margin:0 0 4px;font-size:1rem}
+.report-study-links h3{margin:0 0 4px;font-size:1rem;color:#9b1c24}
 .report-study-links ul{list-style:none;margin:0;padding:0;max-width:640px}
 .report-study-links li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
-.report-study-links li span{overflow-wrap:anywhere}
-.report-study-links a{display:inline-block;white-space:nowrap;margin:3px 8px 3px 0;padding:5px 8px;background:white;border:1px solid #a0bfb0;border-radius:6px;color:#174431}
+.report-study-links li span{overflow-wrap:anywhere;color:#9b1c24}
+.report-study-links a{display:inline-block;white-space:nowrap;margin:3px 8px 3px 0;padding:5px 8px;background:white;border:1px solid #a0bfb0;border-radius:6px;color:#9b1c24}
 #reportViewerContent pre{margin:0;padding:clamp(12px,4vw,32px);white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 <link rel="stylesheet" href="/notasyon-ust-menu.css"><script src="/notasyon-saat.js"></script><style>
@@ -356,10 +356,10 @@ function placeStudySection(report,section) {
 }
 let activeStudyReport=null;
 function inlineStudyLinks(themes,counts) {
-  return '<section class="intro" id="report-study-inline" style="margin:16px 0;padding:14px;border:1px solid #b9d3c5;border-radius:10px;background:#eff8f3;color:#183d30">'+
-    '<h2 style="margin-top:0">Çalışma Linkleri</h2><ul>'+themes.map(theme=>
-      '<li style="margin:6px 0"><strong>'+lichessStudyThemes.get(theme)+(counts.has(theme)?' · '+counts.get(theme)+' hata':'')+
-      '</strong> · <a data-study-theme="'+theme+'" href="https://lichess.org/training/'+theme+'">Lichess’te çöz</a></li>'
+  return '<section class="intro" id="report-study-inline" style="margin:16px 0;padding:14px;border:1px solid #b9d3c5;border-radius:10px;background:#fff6f6;color:#9b1c24">'+
+    '<h2 style="margin-top:0;color:#9b1c24">Çalışma Linkleri</h2><ul>'+themes.map(theme=>
+      '<li style="margin:6px 0"><strong style="color:#9b1c24">'+lichessStudyThemes.get(theme)+(counts.has(theme)?' · '+counts.get(theme)+' hata':'')+
+      '</strong> · <a style="color:#9b1c24;text-decoration:underline" data-study-theme="'+theme+'" href="https://lichess.org/training/'+theme+'">Lichess’te çöz</a></li>'
     ).join('')+'</ul></section>';
 }
 window.addEventListener('message',event=>{

@@ -42,6 +42,14 @@ button{line-height:1.3}button:focus-visible,input:focus-visible,select:focus-vis
 #reportViewerClose{min-height:44px;flex:none}
 #reportViewerContent{min-width:0;min-height:0;overflow:auto}
 #reportViewerContent iframe{display:block;width:100%;height:100%;border:0}
+#reportViewerContent:has(.report-study-links){display:flex;flex-direction:column}
+#reportViewerContent:has(.report-study-links) iframe{height:auto;min-height:0;flex:1 1 auto}
+.report-study-links{flex:0 0 auto;padding:8px 14px;border-top:1px solid #cadbd1;background:#f2f8f4;color:#173f30}
+.report-study-links h3{margin:0 0 4px;font-size:1rem}
+.report-study-links ul{list-style:none;margin:0;padding:0;max-width:640px}
+.report-study-links li{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px}
+.report-study-links li span{overflow-wrap:anywhere}
+.report-study-links a{display:inline-block;white-space:nowrap;margin:3px 8px 3px 0;padding:5px 8px;background:white;border:1px solid #a0bfb0;border-radius:6px;color:#174431}
 #reportViewerContent pre{margin:0;padding:clamp(12px,4vw,32px);white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
 <link rel="stylesheet" href="/notasyon-ust-menu.css"><script src="/notasyon-saat.js"></script><style>
@@ -262,7 +270,77 @@ function notasyonTurkiyeSaati(value) {
   const date = new Date(normalized);
   return Number.isNaN(date.getTime()) ? '' : turkiyeTarihBicimi.format(date);
 }
+const lichessStudyThemes = new Map([
+ ['fork','Çatal ve çifte tehdit'], ['pin','Açmazı fark etme'],
+ ['hangingPiece','Korunmayan taşları görme'], ['skewer','Şiş'],
+ ['capturingDefender','Savunucuyu ortadan kaldırma'], ['discoveredAttack','Açılan saldırı'],
+ ['discoveredCheck','Açılan şah'], ['doubleCheck','Çifte şah'],
+ ['deflection','Saptırma ve aşırı yüklenme'], ['intermezzo','Ara hamle'],
+ ['defensiveMove','Savunma hamlesi'], ['sacrifice','Feda'], ['attraction','Cezbetme'],
+ ['clearance','Kare veya hat boşaltma'], ['interference','Savunma hattını kesme'],
+ ['trappedPiece','Sıkışan taş'], ['quietMove','Sessiz hamle'], ['collinearMove','Aynı hat üzerinde hamle'],
+ ['xRayAttack','Taşın arkasına etki'], ['zugzwang','Zugzwang'],
+ ['exposedKing','Açıkta kalan şah'], ['kingsideAttack','Şah kanadı saldırısı'],
+ ['queensideAttack','Vezir kanadı saldırısı'], ['attackingF2F7','f2 ve f7 karelerine saldırı'],
+ ['advancedPawn','İleri piyon'], ['castling','Rok'], ['enPassant','Geçerken alma'],
+ ['promotion','Piyon terfisi'], ['underPromotion','Vezir dışı terfi'],
+ ['opening','Açılış taktikleri'], ['middlegame','Oyun ortası taktikleri'], ['endgame','Oyun sonu taktikleri'],
+ ['pawnEndgame','Piyon oyun sonu'], ['rookEndgame','Kale oyun sonu'], ['bishopEndgame','Fil oyun sonu'],
+ ['knightEndgame','At oyun sonu'], ['queenEndgame','Vezir oyun sonu'], ['queenRookEndgame','Vezir ve kale oyun sonu'],
+ ['equality','Beraberliği veya dengeyi sağlama'],
+ ['mate','Mat'], ['mateIn1','Bir hamlede matı görme'], ['mateIn2','İki hamlede mat'],
+ ['mateIn3','Üç hamlede mat'], ['mateIn4','Dört hamlede mat'], ['mateIn5','Beş veya daha fazla hamlede mat'],
+ ['backRankMate','Arka yatay matı'], ['smotheredMate','Boğmaca matı'],
+ ['anastasiaMate','Anastasia matı'], ['arabianMate','Arap matı'], ['balestraMate','Balestra matı'],
+ ['blindSwineMate','Kör domuz matı'], ['bodenMate','Boden matı'], ['cornerMate','Köşe matı'],
+ ['doubleBishopMate','İki fil matı'], ['dovetailMate','Kırlangıç kuyruğuna benzer vezir matı'],
+ ['epauletteMate','Apolet matı'], ['hookMate','Kanca matı'], ['killBoxMate','Kale ve vezirle kutu matı'],
+ ['pillsburysMate','Pillsbury matı'], ['morphysMate','Morphy matı'], ['operaMate','Opera matı'],
+ ['swallowstailMate','Kırlangıç kuyruğu matı'], ['triangleMate','Üçgen matı'], ['vukovicMate','Vuković matı'],
+]);
+function extractStudyLinks(key,content) {
+  const marker = key === 'text'
+    ? /\n\nÇalışma Linkleri\n[^\[]*\[V5_LICHESS:([A-Za-z0-9,:]+)\]\s*$/
+    : /<!--V5_LICHESS:([A-Za-z0-9,:]+)--><section id="v5-lichess-practice">[\s\S]*?<\/section><!--\/V5_LICHESS-->/;
+  const match = marker.exec(content);
+  if (!match) return {content, themes:[], counts:new Map()};
+  const counts=new Map();
+  const themes=[];
+  for (const entry of match[1].split(',')) {
+    const [theme,count]=entry.split(':');
+    if (!lichessStudyThemes.has(theme)||themes.includes(theme)) continue;
+    themes.push(theme);
+    if (/^[1-9]\d{0,2}$/.test(count||'')) counts.set(theme,Number(count));
+    if (themes.length===3) break;
+  }
+  return {content:content.replace(marker,''), themes, counts};
+}
+function studyLinkFooter(themes,counts=new Map()) {
+  const footer = document.createElement('section');
+  footer.className = 'report-study-links';
+  const heading = document.createElement('h3');
+  heading.textContent = 'Çalışma Linkleri';
+  footer.append(heading);
+  const list=document.createElement('ul');
+  for (const theme of themes) {
+    const link = document.createElement('a');
+    link.href = 'https://lichess.org/training/'+theme;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = 'Lichess’te çöz';
+    link.setAttribute('aria-label',lichessStudyThemes.get(theme)+' · Lichess’te çöz');
+    const row=document.createElement('li');
+    const topic=document.createElement('span');
+    topic.textContent=lichessStudyThemes.get(theme)+(counts.has(theme)?' · '+counts.get(theme)+' hata':'');
+    row.append(topic,link);
+    list.append(row);
+  }
+  footer.append(list);
+  return footer;
+}
 function openReport(key, label, content) {
+  const study = extractStudyLinks(key,content);
+  content = study.content;
   clearReportContent();
   el('reportViewerTitle').textContent = label;
   const view = document.createElement(key === 'text' ? 'pre' : 'iframe');
@@ -294,6 +372,7 @@ function openReport(key, label, content) {
     view.src = reportDocumentUrl;
   }
   reportContent.replaceChildren(view);
+  if (study.themes.length) reportContent.append(studyLinkFooter(study.themes,study.counts));
   if (!reportViewer.open) reportViewer.showModal();
 }
 const noticeBell = el('studentNoticeBell');

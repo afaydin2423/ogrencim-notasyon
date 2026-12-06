@@ -42,8 +42,9 @@ button{line-height:1.3}button:focus-visible,input:focus-visible,select:focus-vis
 #reportViewerClose{min-height:44px;flex:none}
 #reportViewerContent{min-width:0;min-height:0;overflow:auto}
 #reportViewerContent iframe{display:block;width:100%;height:100%;border:0}
-#reportViewerContent:has(.report-study-links){display:flex;flex-direction:column}
-#reportViewerContent:has(.report-study-links) iframe{height:auto;min-height:0;flex:1 1 auto}
+#reportViewerContent:has(.report-study-links,.report-study-fallback){display:flex;flex-direction:column}
+.report-study-fallback{padding:8px 14px;margin:0;background:#eff8f3}
+#reportViewerContent:has(.report-study-fallback) iframe{height:auto;min-height:0;flex:1 1 auto}
 .report-study-links{flex:0 0 auto;padding:8px 14px;border-top:1px solid #cadbd1;background:#f2f8f4;color:#173f30}
 .report-study-links h3{margin:0 0 4px;font-size:1rem}
 .report-study-links ul{list-style:none;margin:0;padding:0;max-width:640px}
@@ -251,6 +252,7 @@ const reportViewer = el('reportViewer');
 const reportContent = el('reportViewerContent');
 let reportDocumentUrl;
 function clearReportContent() {
+  activeStudyReport=null;
   reportContent.replaceChildren();
   if (reportDocumentUrl) URL.revokeObjectURL(reportDocumentUrl);
   reportDocumentUrl = undefined;
@@ -301,7 +303,7 @@ const lichessStudyThemes = new Map([
 function extractStudyLinks(key,content) {
   const marker = key === 'text'
     ? /\n\nÇalışma Linkleri\n[^\[]*\[V5_LICHESS:([A-Za-z0-9,:]+)\]\s*$/
-    : /<!--V5_LICHESS:([A-Za-z0-9,:]+)--><section id="v5-lichess-practice">[\s\S]*?<\/section><!--\/V5_LICHESS-->/;
+    : /<!--V5_LICHESS:([A-Za-z0-9,:]+)--><section (?:class="intro" )?id="v5-lichess-practice">[\s\S]*?<\/section><!--\/V5_LICHESS-->/;
   const match = marker.exec(content);
   if (!match) return {content, themes:[], counts:new Map()};
   const counts=new Map();
@@ -338,9 +340,58 @@ function studyLinkFooter(themes,counts=new Map()) {
   footer.append(list);
   return footer;
 }
+function placeStudySection(report,section) {
+ const phase=/<section\b[^>]*class="[^"]*\bphase-summary\b[^"]*"[^>]*>\s*<h2\b[^>]*>Oyun evrelerinde dikkat edilecek noktalar<\/h2>[\s\S]*?<\/section>/i.exec(report);
+ if (phase) {
+  const end=phase.index+phase[0].length;
+  return report.slice(0,end)+section+report.slice(end);
+ }
+ const critical=/<h2\b[^>]*>[^<]*Kritik Hamleler<\/h2>/i.exec(report);
+ if (critical) return report.slice(0,critical.index)+section+report.slice(critical.index);
+ const lower=report.toLowerCase();
+ const main=lower.lastIndexOf('</main>');
+ const body=lower.lastIndexOf('</body>');
+ const end=main>=0?main:body>=0?body:report.length;
+ return report.slice(0,end)+section+report.slice(end);
+}
+let activeStudyReport=null;
+function inlineStudyLinks(themes,counts) {
+  return '<section class="intro" id="report-study-inline" style="margin:16px 0;padding:14px;border:1px solid #b9d3c5;border-radius:10px;background:#eff8f3;color:#183d30">'+
+    '<h2 style="margin-top:0">Çalışma Linkleri</h2><ul>'+themes.map(theme=>
+      '<li style="margin:6px 0"><strong>'+lichessStudyThemes.get(theme)+(counts.has(theme)?' · '+counts.get(theme)+' hata':'')+
+      '</strong> · <a data-study-theme="'+theme+'" href="https://lichess.org/training/'+theme+'">Lichess’te çöz</a></li>'
+    ).join('')+'</ul></section>';
+}
+window.addEventListener('message',event=>{
+  const current=activeStudyReport;
+  const data=event.data;
+  if (!current||event.source!==current.view.contentWindow||!data||
+      data.type!=='v4-study-link'||data.nonce!==current.nonce||!current.themes.includes(data.theme)) return;
+  const target='https://lichess.org/training/'+data.theme;
+  const popup=window.open('','_blank');
+  if (popup) {
+    popup.opener=null;
+    popup.location.replace(target);
+    return;
+  }
+  let fallback=reportContent.querySelector('.report-study-fallback');
+  if (!fallback) {
+    fallback=document.createElement('p');
+    fallback.className='report-study-fallback';
+    reportContent.append(fallback);
+  }
+  const link=document.createElement('a');
+  link.href=target;
+  link.target='_blank';
+  link.rel='noopener noreferrer';
+  link.textContent=lichessStudyThemes.get(data.theme)+' · Lichess’te çöz';
+  fallback.replaceChildren(link);
+  link.focus();
+});
 function openReport(key, label, content) {
   const study = extractStudyLinks(key,content);
   content = study.content;
+  if (key !== 'text' && study.themes.length) content=placeStudySection(content,inlineStudyLinks(study.themes,study.counts));
   clearReportContent();
   el('reportViewerTitle').textContent = label;
   const view = document.createElement(key === 'text' ? 'pre' : 'iframe');
@@ -356,6 +407,12 @@ function openReport(key, label, content) {
     const handleLinks = document.createElement('script');
     handleLinks.setAttribute('nonce', nonce);
     handleLinks.textContent = `document.addEventListener('click', event => {
+      const study = event.target.closest?.('#report-study-inline a[data-study-theme]');
+      if (study && event.isTrusted) {
+        event.preventDefault();
+        parent.postMessage({type:'v4-study-link',nonce:${JSON.stringify(nonce)},theme:study.dataset.studyTheme}, ${JSON.stringify(location.origin)});
+        return;
+      }
       const link = event.target.closest?.('a[href^="#"]');
       if (!link) return;
       const id = link.getAttribute('href').slice(1);
@@ -370,9 +427,10 @@ function openReport(key, label, content) {
       handleLinks.outerHTML, content
     ], {type:'text/html;charset=utf-8'}));
     view.src = reportDocumentUrl;
+    activeStudyReport={view,nonce,themes:study.themes};
   }
   reportContent.replaceChildren(view);
-  if (study.themes.length) reportContent.append(studyLinkFooter(study.themes,study.counts));
+  if (key === 'text' && study.themes.length) reportContent.append(studyLinkFooter(study.themes,study.counts));
   if (!reportViewer.open) reportViewer.showModal();
 }
 const noticeBell = el('studentNoticeBell');

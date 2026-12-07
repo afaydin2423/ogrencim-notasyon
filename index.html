@@ -215,7 +215,7 @@ try{const saved=localStorage.getItem(KEY);if(saved)restore(JSON.parse(saved));el
   </header>
   <div class="activity-tabs" role="group" aria-label="Öğrenci paneli">
     <button type="button" data-activity="games" aria-controls="studentHistory" aria-pressed="true">Oyunlarım</button>
-    <button type="button" data-activity="reports" aria-controls="localReportList" aria-pressed="false">Raporlar</button>
+    <button type="button" data-activity="reports" aria-controls="localReportList" aria-pressed="false">Gelen Raporlar</button>
     <button type="button" data-activity="notices" aria-controls="localNoticeList" aria-pressed="false">Bildirimler</button>
   </div>
   <section id="studentHistory" hidden aria-label="Gönderdiğim Oyunlar">
@@ -519,6 +519,99 @@ const gameRequest = async (session, query) => {
   if (!response.ok) throw Error('HTTP ' + response.status);
   return response.json();
 };
+const studentGameSummaries = new Map();
+function studentPgnTags(pgn) {
+  const tags = new Map();
+  const header = /^\s*\[([A-Za-z][A-Za-z0-9_]*)\s+"((?:[^"\\\r\n]|\\["\\])*)"\][ \t]*$/gm;
+  for (const match of String(pgn || '').matchAll(header)) {
+    tags.set(match[1].toLowerCase(), match[2].replace(/\\(["\\])/g, '$1'));
+  }
+  return tags;
+}
+function studentGameSummary(game) {
+  const tags=studentPgnTags(game.pgn);
+  const known=value=>{
+    const text=String(value??'').trim();
+    return /^(?:\?|\*|-)$/.test(text)?'':text;
+  };
+  const name=value=>{
+    const text=known(value);
+    return /^(?:beyaz|siyah|black|white)$/i.test(text)?'':text;
+  };
+  const normalize=value=>value.toLocaleLowerCase('tr').replace(/\s+/g,' ');
+  const white=name(tags.get('white')),black=name(tags.get('black'));
+  const account=name(verifiedStudentName);
+  const rawColor=known(game.color)||known(tags.get('studentcolor'));
+  let side=/^(?:white|w|beyaz)$/i.test(rawColor)?'w':/^(?:black|b|siyah)$/i.test(rawColor)?'b':'';
+  if (!side&&account) {
+    const whiteMatches=normalize(white)===normalize(account);
+    const blackMatches=normalize(black)===normalize(account);
+    if (whiteMatches!==blackMatches) side=whiteMatches?'w':'b';
+  }
+  const date=/^(\d{4})\.(\d{2})\.(\d{2})$/.exec(known(tags.get('date')));
+  let playedDate='';
+  if (date) {
+    const [,y,m,d]=date;
+    const value=new Date(Date.UTC(+y,+m-1,+d));
+    if (value.getUTCFullYear()===+y&&value.getUTCMonth()===+m-1&&value.getUTCDate()===+d)
+      playedDate=[d,m,y].join('.');
+  }
+  return {
+    tournament:known(game.tournament)||known(tags.get('event'))||known(game.game_title),
+    student:account||(side==='w'?white:side==='b'?black:''),
+    opponent:side==='w'?black:side==='b'?white:'',
+    round:known(game.round)||known(tags.get('round')),
+    playedDate,
+    detailLoaded:typeof game.pgn==='string'
+  };
+}
+function studentActivityTitle(game,date,formatDate) {
+  const formatted=formatDate(date);
+  const recordedDate=/^\d{1,2}\.\d{1,2}\.\d{4}/.exec(formatted)?.[0]||formatted;
+  return [
+    game?.tournament||'Turnuva belirtilmemiş',
+    (game?.student||verifiedStudentName||'Öğrenci adı belirtilmemiş')+' - '+(game?.opponent||'Rakip belirtilmemiş'),
+    game?.round?'Tur '+game.round:'Tur belirtilmemiş',
+    game?.playedDate||recordedDate||'Tarih belirtilmemiş'
+  ].join(', ');
+}
+function rememberStudentSummary(id,game) {
+  const current=studentGameSummaries.get(String(id));
+  const next=studentGameSummary(game);
+  const merged={};
+  for (const key of Object.keys(next)) merged[key]=next[key]||current?.[key]||next[key];
+  studentGameSummaries.set(String(id),merged);
+  return merged;
+}
+function completeStudentSummary(summary) {
+  return Boolean(summary?.detailLoaded || (summary?.tournament&&summary.student&&summary.opponent&&summary.round&&summary.playedDate));
+}
+async function fillStudentActivityTitles(entries, session, active, formatDate, loadRecent=false) {
+  if (loadRecent && entries.length && active()) {
+    try {
+      const {games}=await gameRequest(session,new URLSearchParams({offset:0}));
+      if (!active()) return;
+      for (const game of games) rememberStudentSummary(game.id,game);
+      for (const entry of entries) {
+        const summary=studentGameSummaries.get(String(entry.id));
+        if (summary) entry.title.textContent=studentActivityTitle(summary,entry.date,formatDate);
+      }
+    } catch { /* Individual report metadata can still be loaded below. */ }
+  }
+  let cursor=0;
+  const update=async()=>{
+    while (active() && cursor<entries.length) {
+      const entry=entries[cursor++];
+      if (!entry.id || completeStudentSummary(studentGameSummaries.get(String(entry.id)))) continue;
+      try {
+        const {game}=await gameRequest(session,new URLSearchParams({id:String(entry.id)}));
+        if (!active()) return;
+        if (game) entry.title.textContent=studentActivityTitle(rememberStudentSummary(entry.id,game),entry.date,formatDate);
+      } catch { /* Leave the entry readable when older game details cannot be fetched. */ }
+    }
+  };
+  await Promise.all(Array.from({length:Math.min(entries.length,4)},update));
+}
 async function loadGameHistory(append = false) {
   const session = token;
   const offset = append ? historyOffset : 0;
@@ -530,12 +623,13 @@ async function loadGameHistory(append = false) {
     const data = await gameRequest(session, new URLSearchParams({offset}));
     if (token !== session || current !== historyRequest) return;
     if (!append) historyList.replaceChildren();
+    const details=[];
     for (const game of data.games) {
       const row = document.createElement('li');
       const title = document.createElement('strong');
-      const color = game.color === 'White' ? 'Beyaz' : game.color === 'Black' ? 'Siyah' : '';
-      title.textContent = [game.tournament || 'Oyun', game.round && game.round !== '?' ? 'Tur ' + game.round : '',
-        color, notasyonTurkiyeSaati(game.created_at)].filter(Boolean).join(' · ');
+      const summary=rememberStudentSummary(game.id,game);
+      title.textContent=studentActivityTitle(summary,game.created_at,notasyonTurkiyeSaati);
+      if (!completeStudentSummary(summary)) details.push({id:game.id,title,date:game.created_at});
       const actions = document.createElement('div');
       actions.className = 'report-links';
       const button = document.createElement('button');
@@ -565,6 +659,7 @@ async function loadGameHistory(append = false) {
       row.append(title,actions);
       historyList.append(row);
     }
+    void fillStudentActivityTitles(details,session,()=>token===session&&current===historyRequest,notasyonTurkiyeSaati);
     historyOffset = data.next_offset;
     historyMore.hidden = historyOffset === null;
     historyStatus.textContent = historyList.childElementCount ? '' : 'Henüz gönderilmiş oyun yok.';
@@ -609,6 +704,7 @@ el('studentActivityClose').onclick = () => closeActivity(true);
 historyMore.onclick = () => loadGameHistory(true);
 let reportRequest = 0;
 function clearLocalReports() {
+  studentGameSummaries.clear();
   reportRequest++;
   noticeRevision++;
   clearInterval(noticeTimer);
@@ -651,11 +747,13 @@ async function loadLocalReports() {
     const notices = el('localNoticeList');
     list.replaceChildren();
     notices.replaceChildren();
+    const details=[];
     for (const report of reportData.reports) {
       const group = document.createElement('details');
       const title = document.createElement('summary');
-      const sentAt = notasyonTurkiyeSaati(report.sent_at);
-      title.textContent = 'Oyun ' + report.game_id + (sentAt ? ' · ' + sentAt : '');
+      const summary=studentGameSummaries.get(String(report.game_id));
+      title.textContent=studentActivityTitle(summary,report.sent_at,notasyonTurkiyeSaati);
+      if (!completeStudentSummary(summary)) details.push({id:report.game_id,title,date:report.sent_at});
       group.append(title);
       const links = document.createElement('div');
       links.className = 'report-links';
@@ -673,6 +771,7 @@ async function loadLocalReports() {
       group.append(links);
       list.append(group);
     }
+    void fillStudentActivityTitles(details,session,active,notasyonTurkiyeSaati,true);
     if (!list.childElementCount) list.textContent = 'Gönderilmiş rapor yok.';
     if (noticeId === noticeRevision) showNoticeCount(noticeData.notifications);
     for (const notice of noticeData.notifications) {

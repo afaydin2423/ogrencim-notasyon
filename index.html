@@ -300,7 +300,38 @@ const lichessStudyThemes = new Map([
  ['pillsburysMate','Pillsbury matı'], ['morphysMate','Morphy matı'], ['operaMate','Opera matı'],
  ['swallowstailMate','Kırlangıç kuyruğu matı'], ['triangleMate','Üçgen matı'], ['vukovicMate','Vuković matı'],
 ]);
+const openingStudyFamilies=new Map([
+ ['İskoç Açılışı','Scotch_Game'],['İtalyan Açılışı','Italian_Game'],['İspanyol Açılışı','Ruy_Lopez'],
+ ['Sicilya Savunması','Sicilian_Defense'],['Fransız Savunması','French_Defense'],
+ ['Caro-Kann Savunması','Caro-Kann_Defense'],['İskandinav Savunması','Scandinavian_Defense'],
+ ['Reddedilen Vezir Gambiti','Queens_Gambit_Declined']
+]);
+function openingStudyPath(value){
+ return [...openingStudyFamilies.values()].includes(value)?value:'opening';
+}
+function escapeStudyText(value){
+ return String(value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+}
+function readOpeningStudy(content) {
+  const match=/<!--V5_OPENING:([^<>]{1,1200})-->(?=<!--V5_LICHESS:|\[V5_LICHESS:)/.exec(content);
+  if (!match) return {content,opening:null};
+  let opening=null;
+  try {
+    const value=JSON.parse(decodeURIComponent(match[1]));
+    if (typeof value.name==='string' && value.name.length<=180)
+      opening={name:value.name,path:openingStudyPath(value.path)};
+  } catch { /* Ignore malformed report metadata. */ }
+  return {content:content.replace(match[0],''),opening};
+}
+function studyTopicName(theme,opening) {
+  return theme==='opening'&&opening?opening.name:lichessStudyThemes.get(theme);
+}
+function studyTopicPath(theme,opening) {
+  return theme==='opening'&&opening?opening.path:theme;
+}
 function extractStudyLinks(key,content) {
+  const details=readOpeningStudy(content);
+  content=details.content;
   const marker = key === 'text'
     ? /\n\nÇalışma Linkleri\n[^\[]*\[V5_LICHESS:([A-Za-z0-9,:]+)\]\s*$/
     : /<!--V5_LICHESS:([A-Za-z0-9,:]+)--><section (?:class="intro" )?id="v5-lichess-practice">[\s\S]*?<\/section><!--\/V5_LICHESS-->/;
@@ -313,11 +344,13 @@ function extractStudyLinks(key,content) {
     if (!lichessStudyThemes.has(theme)||themes.includes(theme)) continue;
     themes.push(theme);
     if (/^[1-9]\d{0,2}$/.test(count||'')) counts.set(theme,Number(count));
-    if (themes.length===3) break;
+
   }
-  return {content:content.replace(marker,''), themes, counts};
+  const topics=themes.filter(theme=>theme!=='opening').slice(0,3);
+  if (themes.includes('opening')) topics.unshift('opening');
+  return {content:content.replace(marker,''),themes:topics,counts,opening:details.opening};
 }
-function studyLinkFooter(themes,counts=new Map()) {
+function studyLinkFooter(themes,counts=new Map(),opening=null) {
   const footer = document.createElement('section');
   footer.className = 'report-study-links';
   const heading = document.createElement('h3');
@@ -326,14 +359,14 @@ function studyLinkFooter(themes,counts=new Map()) {
   const list=document.createElement('ul');
   for (const theme of themes) {
     const link = document.createElement('a');
-    link.href = 'https://lichess.org/training/'+theme;
+    link.href = 'https://lichess.org/training/'+studyTopicPath(theme,opening);
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
     link.textContent = 'Lichess’te çöz';
     link.setAttribute('aria-label',lichessStudyThemes.get(theme)+' · Lichess’te çöz');
     const row=document.createElement('li');
     const topic=document.createElement('span');
-    topic.textContent=lichessStudyThemes.get(theme)+(counts.has(theme)?' · '+counts.get(theme)+' hata':'');
+    topic.textContent=studyTopicName(theme,opening)+(counts.has(theme)?' · '+counts.get(theme)+' hata':'');
     row.append(topic,link);
     list.append(row);
   }
@@ -355,11 +388,11 @@ function placeStudySection(report,section) {
  return report.slice(0,end)+section+report.slice(end);
 }
 let activeStudyReport=null;
-function inlineStudyLinks(themes,counts) {
+function inlineStudyLinks(themes,counts,opening) {
   return '<section class="intro" id="report-study-inline" style="margin:16px 0;padding:14px;border:1px solid #b9d3c5;border-radius:10px;background:#fff6f6;color:#9b1c24">'+
     '<h2 style="margin-top:0;color:#9b1c24">Çalışma Linkleri</h2><ul>'+themes.map(theme=>
-      '<li style="margin:6px 0"><strong style="color:#9b1c24">'+lichessStudyThemes.get(theme)+(counts.has(theme)?' · '+counts.get(theme)+' hata':'')+
-      '</strong> · <a style="color:#9b1c24;text-decoration:underline" data-study-theme="'+theme+'" href="https://lichess.org/training/'+theme+'">Lichess’te çöz</a></li>'
+      '<li style="margin:6px 0"><strong style="color:#9b1c24">'+escapeStudyText(studyTopicName(theme,opening))+(counts.has(theme)?' · '+counts.get(theme)+' hata':'')+
+      '</strong> · <a style="color:#9b1c24;text-decoration:underline" data-study-theme="'+theme+'" href="https://lichess.org/training/'+studyTopicPath(theme,opening)+'">Lichess’te çöz</a></li>'
     ).join('')+'</ul></section>';
 }
 window.addEventListener('message',event=>{
@@ -367,7 +400,7 @@ window.addEventListener('message',event=>{
   const data=event.data;
   if (!current||event.source!==current.view.contentWindow||!data||
       data.type!=='v4-study-link'||data.nonce!==current.nonce||!current.themes.includes(data.theme)) return;
-  const target='https://lichess.org/training/'+data.theme;
+  const target='https://lichess.org/training/'+studyTopicPath(data.theme,current.opening);
   const popup=window.open('','_blank');
   if (popup) {
     popup.opener=null;
@@ -384,14 +417,14 @@ window.addEventListener('message',event=>{
   link.href=target;
   link.target='_blank';
   link.rel='noopener noreferrer';
-  link.textContent=lichessStudyThemes.get(data.theme)+' · Lichess’te çöz';
+  link.textContent=studyTopicName(data.theme,current.opening)+' · Lichess’te çöz';
   fallback.replaceChildren(link);
   link.focus();
 });
 function openReport(key, label, content) {
   const study = extractStudyLinks(key,content);
   content = study.content;
-  if (key !== 'text' && study.themes.length) content=placeStudySection(content,inlineStudyLinks(study.themes,study.counts));
+  if (key !== 'text' && study.themes.length) content=placeStudySection(content,inlineStudyLinks(study.themes,study.counts,study.opening));
   clearReportContent();
   el('reportViewerTitle').textContent = label;
   const view = document.createElement(key === 'text' ? 'pre' : 'iframe');
@@ -427,10 +460,10 @@ function openReport(key, label, content) {
       handleLinks.outerHTML, content
     ], {type:'text/html;charset=utf-8'}));
     view.src = reportDocumentUrl;
-    activeStudyReport={view,nonce,themes:study.themes};
+    activeStudyReport={view,nonce,themes:study.themes,opening:study.opening};
   }
   reportContent.replaceChildren(view);
-  if (key === 'text' && study.themes.length) reportContent.append(studyLinkFooter(study.themes,study.counts));
+  if (key === 'text' && study.themes.length) reportContent.append(studyLinkFooter(study.themes,study.counts,study.opening));
   if (!reportViewer.open) reportViewer.showModal();
 }
 const noticeBell = el('studentNoticeBell');

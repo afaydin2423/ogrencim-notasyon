@@ -101,7 +101,9 @@ body > .final-head .head-quote{font-size:clamp(10px,1.15vw,12px);line-height:1.2
 .notation-about button{min-height:42px;padding:6px 12px}
 .notation-about ul{display:grid;gap:9px;padding-inline-start:22px;line-height:1.45}
 @media print{.notation-about,.notation-about-open{display:none!important}}
-</style></head><body><header class="final-head"><img class="queen-logo" src="ogrenci_26b_ust_logo.png" alt="Öğrenci Notasyon satranç logosu"><div class="head-rule"></div><div class="head-text"><h1>Ali Fuat AYDIN</h1><div class="head-sub">Öğrenci Satranç Notasyon Programı</div><div class="head-quote">Satranç tahtasında tüm denizlerden daha fazla macera vardır.</div></div></header><div class="banner-wrap"><div class="banner-display" id="bannerDisplay"><span class="banner-placeholder">Kurs başlığı, logo veya duyuru alanı</span></div><details class="banner-edit"><summary>✏️ Üst başlık / reklam alanını düzenle</summary><label for="bannerTitle">Başlık</label><input id="bannerTitle" placeholder="Örn. Satranç Akademisi"><label for="bannerText">Alt açıklama / duyuru</label><input id="bannerText" placeholder="Örn. Turnuva duyurusu"><label for="bannerImage">Logo veya reklam görseli (PNG/JPG/WebP)</label><input id="bannerImage" type="file" accept="image/png,image/jpeg,image/webp"><div class="banner-actions"><button type="button" onclick="saveBanner()">💾 Başlığı Kaydet</button><button type="button" onclick="clearBannerImage()">Görseli Kaldır</button><button type="button" onclick="clearBanner()">Alanı Temizle</button></div><p class="muted">Bu alandaki değişiklikler yalnızca bu cihazda saklanır. Öğrencilere aynı başlığı göndermek için düzenlediğin sayfayı değil, başlık ayarlarını içeren yeni bir HTML paketi hazırlamak gerekir.</p></details></div><div id="studentTopActions" role="region" aria-label="Öğrenci hesabı">
+</style><style>
+</style>
+</head><body><header class="final-head"><img class="queen-logo" src="ogrenci_26b_ust_logo.png" alt="Öğrenci Notasyon satranç logosu"><div class="head-rule"></div><div class="head-text"><h1>Ali Fuat AYDIN</h1><div class="head-sub">Öğrenci Satranç Notasyon Programı</div><div class="head-quote">Satranç tahtasında tüm denizlerden daha fazla macera vardır.</div></div></header><div class="banner-wrap"><div class="banner-display" id="bannerDisplay"><span class="banner-placeholder">Kurs başlığı, logo veya duyuru alanı</span></div><details class="banner-edit"><summary>✏️ Üst başlık / reklam alanını düzenle</summary><label for="bannerTitle">Başlık</label><input id="bannerTitle" placeholder="Örn. Satranç Akademisi"><label for="bannerText">Alt açıklama / duyuru</label><input id="bannerText" placeholder="Örn. Turnuva duyurusu"><label for="bannerImage">Logo veya reklam görseli (PNG/JPG/WebP)</label><input id="bannerImage" type="file" accept="image/png,image/jpeg,image/webp"><div class="banner-actions"><button type="button" onclick="saveBanner()">💾 Başlığı Kaydet</button><button type="button" onclick="clearBannerImage()">Görseli Kaldır</button><button type="button" onclick="clearBanner()">Alanı Temizle</button></div><p class="muted">Bu alandaki değişiklikler yalnızca bu cihazda saklanır. Öğrencilere aynı başlığı göndermek için düzenlediğin sayfayı değil, başlık ayarlarını içeren yeni bir HTML paketi hazırlamak gerekir.</p></details></div><div id="studentTopActions" role="region" aria-label="Öğrenci hesabı">
   <form id="studentCompactLogin" class="notation-menu" onsubmit="return studentQuickLogin(event)">
     <label for="studentQuickUser">Öğrenci girişi</label>
     <input id="studentQuickUser" name="username" autocomplete="username" placeholder="Kullanıcı adı" required>
@@ -435,8 +437,8 @@ function addGameMoment(content) {
     ({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"})[entity]);
   const summary=/<section\b[^>]*class="[^"]*\bturning-summary\b[^"]*"[^>]*>[\s\S]*?<\/section>/i.exec(content);
   if(!summary)return content;
-  const targets=new Set([...content.matchAll(/<article\b[^>]*\bid="(coach-move-\d+)"[^>]*>([\s\S]*?)<\/article>/gi)]
-    .filter(entry=>/<figure\b[^>]*\bmerida-position\b/i.test(entry[2])).map(entry=>entry[1]));
+  const targets=new Map([...content.matchAll(/<article\b[^>]*\bid="(coach-move-\d+)"[^>]*>([\s\S]*?)<\/article>/gi)]
+    .filter(entry=>/<figure\b[^>]*\bmerida-position\b/i.test(entry[2])).map(entry=>[entry[1],entry[2]]));
   const points=[];
   for(const row of summary[0].matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)){
     const title=/<strong>([\s\S]*?)<\/strong>/i.exec(row[1]);
@@ -445,9 +447,15 @@ function addGameMoment(content) {
     if(!title||!jump)continue;
     const heading=title[1].replace(/<[^>]*>/g,'').trim();
     if(!/·\s*(?:Kazanç|Kayıp)\s*·/u.test(heading))continue;
-    const detail=row[1].slice(title.index+title[0].length).replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi,'')
+    let detail=row[1].slice(title.index+title[0].length).replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi,'')
       .replace(/<[^>]*>/g,'').replace(/^\s*—\s*/u,'').trim();
-    if(!detail||/^Konumun yaklaşık|^Bu hamleden sonra konumun/u.test(detail))continue;
+    if(!detail||/^(?:Konumun yaklaşık|Bu hamleden sonra konumun)/u.test(detail)){
+      const lesson=/<section\b[^>]*class="[^"]*\blesson\b[^"]*"[^>]*>([\s\S]*?)<\/section>/i.exec(targets.get(jump[1]));
+      const paragraph=lesson&&/<p\b[^>]*>([\s\S]*?)<\/p>/i.exec(lesson[1]);
+      detail=paragraph?.[1].replace(/<[^>]*>/g,'').trim()||'';
+      if(!/\b(?:aldı|aldın|kaybettin|kaybedildi|verdin|mat etti)\b/iu.test(detail))continue;
+      detail=detail.replace(/^\S+ oynadın\.\s*/u,'');
+    }
     const sentences=detail.split(/(?<=[.!?])\s+(?=[A-ZÇĞİÖŞÜ])/u);
     const comment=sentences.length>2?[sentences[0],sentences.at(-1)].join(' '):detail;
     const move=jump[2].split(' · ').at(-1).trim();

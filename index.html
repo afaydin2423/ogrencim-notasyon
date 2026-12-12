@@ -53,7 +53,7 @@ button{line-height:1.3}button:focus-visible,input:focus-visible,select:focus-vis
 .report-study-links a{display:inline-block;white-space:nowrap;margin:3px 8px 3px 0;padding:5px 8px;background:white;border:1px solid #a0bfb0;border-radius:6px;color:#9b1c24}
 #reportViewerContent pre{margin:0;padding:clamp(12px,4vw,32px);white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<link rel="stylesheet" href="./notasyon-ust-menu.css"><script src="./notasyon-saat.js"></script><style>
+<link rel="stylesheet" href="/notasyon-ust-menu.css"><script src="/notasyon-saat.js"></script><style>
 #studentActivity { box-sizing:border-box; width:min(1180px,calc(100% - 24px)); margin:12px auto; padding:12px; border:1px solid #bfd6ce; border-radius:12px; background:#fff; }
 #studentActivity[hidden], #studentActivity [hidden] { display:none !important; }
 #studentActivity > .activity-header { position:static; display:flex; justify-content:space-between; align-items:center; gap:8px; padding:0; background:transparent; color:#193b32; }
@@ -430,7 +430,39 @@ window.addEventListener('message',event=>{
   fallback.replaceChildren(link);
   link.focus();
 });
+function addGameMoment(content) {
+  const clean=text=>text.replace(/&(?:amp|lt|gt|quot|#39);/g,entity=>
+    ({'&amp;':'&','&lt;':'<','&gt;':'>','&quot;':'"','&#39;':"'"})[entity]);
+  const summary=/<section\b[^>]*class="[^"]*\bturning-summary\b[^"]*"[^>]*>[\s\S]*?<\/section>/i.exec(content);
+  if(!summary)return content;
+  const targets=new Set([...content.matchAll(/<article\b[^>]*\bid="(coach-move-\d+)"[^>]*>([\s\S]*?)<\/article>/gi)]
+    .filter(entry=>/<figure\b[^>]*\bmerida-position\b/i.test(entry[2])).map(entry=>entry[1]));
+  const points=[];
+  for(const row of summary[0].matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)){
+    const title=/<strong>([\s\S]*?)<\/strong>/i.exec(row[1]);
+    const links=[...row[1].matchAll(/<a href="#(coach-move-\d+)">([^<]*)<\/a>/g)];
+    const jump=links.findLast(link=>targets.has(link[1]));
+    if(!title||!jump)continue;
+    const heading=title[1].replace(/<[^>]*>/g,'').trim();
+    if(!/·\s*(?:Kazanç|Kayıp)\s*·/u.test(heading))continue;
+    const detail=row[1].slice(title.index+title[0].length).replace(/<a\b[^>]*>[\s\S]*?<\/a>/gi,'')
+      .replace(/<[^>]*>/g,'').replace(/^\s*—\s*/u,'').trim();
+    if(!detail||/^Konumun yaklaşık|^Bu hamleden sonra konumun/u.test(detail))continue;
+    const sentences=detail.split(/(?<=[.!?])\s+(?=[A-ZÇĞİÖŞÜ])/u);
+    const comment=sentences.length>2?[sentences[0],sentences.at(-1)].join(' '):detail;
+    const move=jump[2].split(' · ').at(-1).trim();
+    points.push({jump:jump[1],move,comment,heading});
+  }
+  const point=points.find(item=>item.heading.includes('Oyun ortası ·')&&item.heading.includes('· Kazanç ·'))||
+    points.find(item=>item.heading.includes('· Kazanç ·'))||points[0];
+  if(!point)return content;
+  const card='<aside class="intro" aria-label="Oyunun Anı" style="border:1px solid #b8d2c4;border-radius:10px;padding:12px 16px;margin:12px 0">'+
+    '<h2 style="margin:0 0 6px">Oyunun Anı</h2><p><strong>'+escapeStudyText(clean(point.move))+'</strong> · '+
+    escapeStudyText(clean(point.comment))+'</p><a data-game-moment-link style="display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;background:#17463b;color:#fff;font-weight:600;text-decoration:underline" href="#'+point.jump+'">Tahtada Gör</a></aside>';
+  return content.slice(0,summary.index)+card+content.slice(summary.index);
+}
 function openReport(key, label, content) {
+  if(key !== 'text') content=addGameMoment(content);
   const study = extractStudyLinks(key,content);
   content = study.content;
   if (key !== 'text' && study.themes.length) content=placeStudySection(content,inlineStudyLinks(study.themes,study.counts,study.opening));
@@ -461,6 +493,10 @@ function openReport(key, label, content) {
       const target = document.getElementById(id);
       if (!target) return;
       event.preventDefault();
+      if(link.hasAttribute('data-game-moment-link')){
+        if(!target.hasAttribute('tabindex'))target.setAttribute('tabindex','-1');
+        target.focus({preventScroll:true});
+      }
       target.scrollIntoView({block:'start'});
     });`;
     reportDocumentUrl = URL.createObjectURL(new Blob([

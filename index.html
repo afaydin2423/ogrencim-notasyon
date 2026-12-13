@@ -470,9 +470,12 @@ function addGameMoment(content) {
   const responseHeader=/<header\b[^>]*>[\s\S]*?<\/header>/i.exec(targets.get(point.jump))?.[0]||'';
   const responseNeedsReview=opponentOpportunity&&/Olası (?:ciddi )?hata/u.test(responseHeader);
   const responseNote=responseNeedsReview?'<p>Verdiğin cevap da incelemeye değer.</p>':'';
+  const candidate=point.heading.includes('· Kayıp ·')&&
+    /<figcaption>Hamle öncesi · Yeşil ok alternatif hamleyi gösterir · ([^<]{1,20})<\/figcaption>/u.exec(targets.get(point.jump))?.[1];
+  const alternativeNote=candidate?'<p><strong>Alternatif hamle</strong> · '+escapeStudyText(clean(candidate))+'</p>':'';
   const card='<aside class="intro" aria-label="Oyunun Anı" style="border:1px solid #b8d2c4;border-radius:10px;padding:12px 16px;margin:12px 0">'+
     '<h2 style="margin:0 0 6px">Oyunun Anı</h2><p>'+context+'</p><p><strong>'+escapeStudyText(clean(point.move))+'</strong> · '+
-    escapeStudyText(clean(point.comment))+'</p>'+responseNote+'<a data-game-moment-link style="display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;background:#17463b;color:#fff;font-weight:600;text-decoration:underline" href="#'+point.jump+'">Tahtada Gör</a></aside>';
+    escapeStudyText(clean(point.comment))+'</p>'+responseNote+alternativeNote+'<a data-game-moment-link style="display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border-radius:8px;background:#17463b;color:#fff;font-weight:600;text-decoration:underline" href="#'+point.jump+'">Tahtada Gör</a></aside>';
   return content.slice(0,summary.index)+card+content.slice(summary.index);
 }
 function openReport(key, label, content) {

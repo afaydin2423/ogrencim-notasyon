@@ -488,7 +488,7 @@ function addGameMoment(content) {
     return '<li><strong>'+label+'</strong> · <a href="#'+item.jump+'">'+
       escapeStudyText(clean(item.move))+'</a> — '+escapeStudyText(clean(sentence))+'</li>';
   });
-  const coachSummary=lines.length?'<section class="intro" aria-label="Antrenörün kısa özeti">'+
+  const coachSummary=lines.length&&!content.includes('aria-label="Antrenörün kısa özeti"')?'<section class="intro" aria-label="Antrenörün kısa özeti">'+
     '<h2>Antrenörün kısa özeti</h2><ul>'+lines.join('')+'</ul></section>':'';
   return content.slice(0,summary.index)+coachSummary+card+content.slice(summary.index);
 }

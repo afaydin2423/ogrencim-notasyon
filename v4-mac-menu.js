@@ -19,6 +19,17 @@
  const frame=document.createElement('iframe');
  frame.title='Bilgisayara Karşı Oyna';
  frame.style.cssText='display:block;width:100%;height:calc(100% - 42px);border:0;';
+ const sheet=document.createElement('style');
+ sheet.textContent=`
+ html:has(#v4ComputerMatch[open]),body:has(#v4ComputerMatch[open]){overflow:hidden}
+ #v4ComputerMatch[open]{display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;gap:4px;height:94vh;height:94dvh}
+ #v4ComputerMatch>button{align-self:flex-start;flex:none;width:auto;margin:0;min-height:40px;padding:6px 14px;touch-action:manipulation}
+ #v4ComputerMatch>iframe{flex:1 1 0%;min-height:0;width:100%;height:0!important}
+ @media(max-width:1180px),(pointer:coarse){
+ #v4ComputerMatch[open]{width:100%!important;height:100vh!important;height:100dvh!important;max-height:100%!important;max-width:100%!important;margin:0;border:0!important;border-radius:0!important;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)!important}
+ #v4ComputerMatch>button{min-height:44px}
+ }`;
+ document.head.append(sheet);
  dialog.append(close,frame);
  document.body.append(dialog);
  button.onclick=()=>{

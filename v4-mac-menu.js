@@ -16,7 +16,7 @@
  close.type='button';
  close.textContent='Notasyona Dön';
  close.onclick=()=>dialog.close();
- const frame=document.createElement('iframe');
+ let frame=document.createElement('iframe');
  frame.title='Bilgisayara Karşı Oyna';
  frame.style.cssText='display:block;width:100%;height:calc(100% - 42px);border:0;';
  const sheet=document.createElement('style');
@@ -32,8 +32,16 @@
  document.head.append(sheet);
  dialog.append(close,frame);
  document.body.append(dialog);
+ const account=()=>window.int26isLoggedIn?.()?document.getElementById('int26user')?.value.trim()||'':'';
+ let lastAccount;
  button.onclick=()=>{
-  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/';
+  const current=account();
+  if(lastAccount!==current&&frame.hasAttribute('src')){
+   const clean=frame.cloneNode(false);
+   clean.removeAttribute('src');frame.replaceWith(clean);frame=clean;
+  }
+  lastAccount=current;
+  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=3';
   if(!dialog.open)dialog.showModal();
  };
  dialog.addEventListener('close',()=>button.focus());
@@ -42,9 +50,10 @@
  window.addEventListener('message',async event=>{
   if(event.origin!==location.origin||event.source!==frame.contentWindow||
      event.data?.type!=='v4-computer-game-send'||sending)return;
-  const reply=(ok,message)=>frame.contentWindow.postMessage({type:'v4-computer-game-result',ok,message},location.origin);
-  if(!window.int26isLoggedIn?.()){
-   reply(false,'Göndermek için Notasyona Dön düğmesiyle öğrenci hesabına giriş yap.');
+  const recipient=event.source;
+  const reply=(ok,message)=>recipient===frame.contentWindow&&recipient.postMessage({type:'v4-computer-game-result',ok,message},location.origin);
+  if(!window.int26isLoggedIn?.()||account()!==lastAccount){
+   reply(false,'Göndermeden önce öğrenci hesabını kontrol et. Misafir maçını PGN olarak indir.');
    return;
   }
   const pgn=event.data.pgn;

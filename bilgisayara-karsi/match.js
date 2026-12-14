@@ -1,28 +1,146 @@
 const openingFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
-const gameKey = 'v4-computer-match-v1';
+
 const skills = [0, 4, 9, 15, 20];
 const thinkTimes = [100, 180, 320, 500, 850];
 const element = id => document.getElementById(id);
 let game, worker, selected, reviewPly, turnStarted, engineTimer;
 let positions = [parseFen(openingFen)];
 
+function ownerKey(){
+ try{
+  if(parent===window||!parent.int26isLoggedIn?.())return '';
+  const u=parent.document.getElementById('int26user')?.value.trim();
+  return u?encodeURIComponent(u):'';
+ }catch{return ''}
+}
+const owner=ownerKey();
+const prefix='v4.chess.2.'+(owner?'student:'+owner:'guest')+'.';
+const gameKey=prefix+'active';
+const archivePrefix=prefix+'done.';
+const store=()=>owner?localStorage:sessionStorage;
+const idForGame=()=>crypto.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2);
+let pending=null, audio, sound=true;
+try{sound=localStorage.getItem('v4.chess.audio')!=='off'}catch{}
+function soundLabel(){
+ element('audioSwitch').textContent=sound?'Ses açık':'Ses kapalı';
+ element('audioSwitch').setAttribute('aria-pressed',String(sound));
+}
+function enableAudio(){
+ if(!sound)return;
+ try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume().catch(()=>{})}catch{}
+}
+function playTone(capture){
+ if(!sound||!audio)return;
+ try{
+  for(const [delay,hz] of capture?[[0,395],[.055,225]]:[[0,565]]){
+   const t=audio.currentTime+delay,o=audio.createOscillator(),v=audio.createGain();
+   o.type='triangle';o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(hz*.45,t+.075);
+   v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(.15,t+.004);v.gain.exponentialRampToValueAtTime(.0001,t+.095);
+   o.connect(v).connect(audio.destination);o.start(t);o.stop(t+.1);
+  }
+ }catch{}
+}
+element('audioSwitch').onclick=()=>{
+ sound=!sound;soundLabel();enableAudio();playTone(false);
+ try{localStorage.setItem('v4.chess.audio',sound?'on':'off')}catch{}
+};
+soundLabel();
+const scopeText=owner?'Bu tarayıcıda, bu site adresinde saklanır.':'Misafir maçları yalnızca bu sekmede saklanır.';
+element('saveNotice').textContent=owner?'':scopeText;
+function warnSave(){element('saveNotice').textContent='Kayıt yapılamadı. Maç bitince PGN indir.'}
+function outcomeName(g){
+ return g.result==='1/2-1/2'?'Berabere':(g.result==='1-0')===(g.student==='w')?'Kazandın!':'Kaybettin';
+}
+const meta=g=>'Seviye '+g.level+' · '+g.minutes+'+'+g.increment+' · '+(g.student==='w'?'Beyaz':'Siyah');
+function readFinished(id){
+ try{return JSON.parse(store().getItem(archivePrefix+id))}catch{return null}
+}
+function persist(g){
+ try{
+  if(readFinished(g.id)?.sent)g.sent=true;
+  store().setItem(archivePrefix+g.id,JSON.stringify(g));return true;
+ }catch{warnSave();return false}
+}
+function showResult(saved){
+ element('resultTitle').textContent=outcomeName(game);
+ element('reason').textContent=game.reason+' · '+game.result;
+ element('resultMeta').textContent=meta(game);
+ element('savedInfo').textContent=(saved?'Maçlarım’a kaydedildi. '+scopeText:'Kayıt yapılamadı. PGN indir.')+
+ (!owner?' Göndermek için maçtan önce V4 ana sayfasında giriş yap.':'');
+ element('sendNow').hidden=element('sendComputerGame').hidden||game.sent===true;
+ element('outcome').showModal();
+}
+function refreshSend(){
+ const g=game;
+ const actions=element('resign').parentElement;
+ if(actions){
+  const anchor=g?.result?element('summaryBox'):form.querySelector('button[type=submit]');
+  if(anchor.nextElementSibling!==actions)anchor.after(actions);
+ }
+ element('summaryBox').hidden=!g?.result;
+ element('sendComputerGame').disabled=!!pending||!!g?.sent;
+ element('sendComputerGame').textContent=g?.sent?'✓ Antrenöre gönderildi':pending?'Gönderiliyor…':'Antrenöre Gönder';
+ if(g?.result){
+  element('summaryText').textContent=outcomeName(g)+' · '+g.result;
+  element('sentLabel').textContent=meta(g);
+ }
+ element('historyBtn').disabled=matchActive()||!!pending;
+ element('rematch').disabled=!!pending;
+}
+function openRecord(g){
+ if(matchActive()||pending)return;
+ try{
+  const list=[parseFen(openingFen),...g.moves.map(m=>parseFen(m.fen))];
+  game=g;positions=list;reviewPly=selected=turnStarted=undefined;
+  status.textContent=g.reason;renderMatch();element('archive').close();
+  window.scrollTo(0,0);
+ }catch{element('archiveInfo').textContent='Bu kayıt açılamadı.'}
+}
+element('historyBtn').onclick=()=>{
+ if(owner!==ownerKey()){status.textContent='Hesap değişti. Maç ekranını yeniden aç.';return}
+ const list=element('records');list.replaceChildren();
+ const games=[];
+ try{
+  const db=store();
+  for(let i=0;i<db.length;i++){
+   const key=db.key(i);
+   if(key?.startsWith(archivePrefix)){
+    const g=readFinished(key.slice(archivePrefix.length));
+    if(g?.result&&Array.isArray(g.moves))games.push(g);
+   }
+  }
+ }catch{warnSave()}
+ element('archiveInfo').textContent=(games.length?'İncelemek için bir maç seç. ':'Henüz bitmiş maçın yok. ')+scopeText;
+ for(const g of games.sort((a,b)=>b.ended-a.ended)){
+  const btn=document.createElement('button'),info=document.createElement('span');
+  btn.type='button';btn.textContent=outcomeName(g)+' · '+g.result;
+  info.textContent=new Date(g.ended).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})+' · '+meta(g)+(g.sent?' · ✓ Antrenöre gönderildi':'');
+  btn.append(info);btn.onclick=()=>openRecord(g);list.append(btn);
+ }
+ element('archive').showModal();
+};
+element('guideBtn').onclick=()=>element('guide').showModal();
+for(const btn of document.querySelectorAll('[data-dismiss]'))btn.onclick=()=>btn.closest('dialog').close();
+element('sendNow').onclick=()=>{element('outcome').close();element('sendComputerGame').click();element('sendComputerGame').scrollIntoView({block:'nearest'})};
+element('pgnNow').onclick=()=>element('downloadGame').click();
+
 function matchActive() {
  return Boolean(game && !game.result);
 }
 function readGame() {
- try { return JSON.parse(localStorage.getItem(gameKey)); }
+ try { return JSON.parse(store().getItem(gameKey)); }
  catch { return null; }
 }
 function saveGame() {
  try {
   if (!matchActive()) {
-   localStorage.removeItem(gameKey);
+   if(game?.result && readGame()?.id===game.id)store().removeItem(gameKey);
    return;
   }
   const clocks = {...game.clocks};
   clocks[positions.at(-1).turn] = remaining(positions.at(-1).turn);
-  localStorage.setItem(gameKey, JSON.stringify({...game, clocks}));
- } catch {}
+  store().setItem(gameKey, JSON.stringify({...game, clocks}));
+ } catch {warnSave()}
 }
 function remaining(color) {
  if (!game) return 0;
@@ -49,6 +167,8 @@ function renderBoard() {
   square.type = 'button';
   square.className = 'sq' + ((row+col)%2 ? ' dark' : '') + (selected?.r===r&&selected.c===c?' pick':'');
   square.setAttribute('aria-label', sq(r,c));
+  const last=game?.moves[(reviewPly??positions.length-1)-1];
+  if(last?.from===sq(r,c)||last?.to===sq(r,c))square.className+=' last';
   const piece = position.b[r][c];
   if (piece) square.innerHTML = '<svg class="piece" viewBox="0 0 50 50" aria-hidden="true"><use href="#mp'+piece+'"></use></svg>';
   if (!col) square.insertAdjacentHTML('beforeend','<span class="rank">'+(8-r)+'</span>');
@@ -63,13 +183,14 @@ function renderMatch() {
  const active = matchActive();
  element('turnLabel').textContent = active ? (positions.at(-1).turn===game.student ? 'Sıra sende' : 'Bilgisayar düşünüyor') : game?.result || 'Maç başlamadı';
  element('resign').hidden = !active;
- element('resumeMatch').hidden = !!game || !readGame();
+ element('resumeMatch').hidden = active || !readGame();
  element('rematch').hidden = active || !game;
- element('sendComputerGame').hidden = window.parent===window || !game?.result || !game.moves.length;
+ element('sendComputerGame').hidden = window.parent===window || !owner || !game?.result || !game.moves.length;
  for (const id of ['downloadGame','prevMove','nextMove']) element(id).hidden = !game?.result;
  element('prevMove').disabled = (reviewPly ?? positions.length-1) === 0;
  element('nextMove').disabled = (reviewPly ?? positions.length-1) === positions.length-1;
  element('moves').textContent = game ? moveText() : '';
+ refreshSend();
 }
 function stopEngine() {
  clearTimeout(engineTimer);
@@ -80,11 +201,12 @@ function finish(result, reason) {
  if (!matchActive()) return;
  const sideToMove = positions.at(-1).turn;
  game.clocks[sideToMove] = remaining(sideToMove);
- game.result = result;
+ game.result = result;game.ended=Date.now();game.reason=reason;selected=undefined;
+ const stored=persist(game);
  status.textContent = reason;
  stopEngine();
  saveGame();
- renderMatch();
+ renderMatch();showResult(stored);
 }
 function selectSquare(r,c) {
  if (!matchActive() || turnStarted === undefined || positions.at(-1).turn !== game.student) return;
@@ -111,7 +233,8 @@ function playMove(move,promo='q') {
  if (!time) { tick(); return; }
  game.clocks[p.turn] = time + game.increment*1000;
  const next = execute(p,move,promo);
- game.moves.push({san:san(p,move,promo),fen:fen(next)});
+ playTone(!!p.b[move.y][move.x]||move.special==='ep');
+ game.moves.push({from:sq(move.r,move.c),to:sq(move.y,move.x),san:san(p,move,promo),fen:fen(next)});
  positions.push(next);
  turnStarted = performance.now();
  selected = undefined;
@@ -184,10 +307,14 @@ function startEngine() {
  worker.postMessage('uci');
 }
 function startMatch(config, saved) {
+ if(pending)return;
+ if(owner!==ownerKey()){status.textContent='Hesap değişti. Maç ekranını yeniden aç.';return}
+ if(!saved&&(matchActive()||readGame())&&!confirm('Yarım kalan maçın yerine yeni maç başlatılsın mı?'))return;
+ enableAudio();window.scrollTo(0,0);
  stopEngine();
  selected=reviewPly=turnStarted=undefined;
  element('sendComputerGame').disabled=false;
- game=saved || {...config, clocks:{w:config.minutes*60000,b:config.minutes*60000},moves:[],result:null};
+ game=saved || {id:idForGame(),...config, clocks:{w:config.minutes*60000,b:config.minutes*60000},moves:[],result:null};
 
  positions=[parseFen(openingFen),...game.moves.map(move=>parseFen(move.fen))];
  saveGame();
@@ -200,7 +327,7 @@ function moveText() {
 form.addEventListener('submit',event=>{
  event.preventDefault();
  if (fields.tempo.value==='custom'&&(!fields.customMinutes.reportValidity()||!fields.customIncrement.reportValidity()))return;
- if ((matchActive()||(!game&&readGame()))&&!confirm('Yarım kalan maçın yerine yeni maç başlatılsın mı?'))return;
+
  const [minutes,increment]=tempo();
  const color=fields.color.value;
  startMatch({level:Number(fields.level.value),minutes,increment,student:color==='Rastgele'?(Math.random()<.5?'w':'b'):color==='Siyah'?'b':'w'});
@@ -225,15 +352,25 @@ element('downloadGame').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 element('sendComputerGame').onclick=()=>{
- if (!game?.result || !game.moves.length || window.parent===window)return;
+ if (!game?.result || !game.moves.length || window.parent===window||pending||game.sent)return;
+ if(!owner||ownerKey()!==owner){status.textContent='Maçtan önce öğrenci girişi gerekli. Bu maçı PGN olarak indirebilirsin.';return}
+ if(readFinished(game.id)?.sent){game.sent=true;refreshSend();return}
+ pending=game;refreshSend();status.textContent='Gönderiliyor…';
  element('sendComputerGame').disabled=true;
  window.parent.postMessage({type:'v4-computer-game-send',pgn:computerGamePgn()},location.origin);
 };
 window.addEventListener('message',event=>{
  if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='v4-computer-game-result')return;
- element('sendComputerGame').disabled=event.data.ok===true;
+ if(!pending)return;
+ const sentGame=pending;pending=null;
+ if(event.data.ok===true){sentGame.sent=true;persist(sentGame)}
+ refreshSend();
  status.textContent=event.data.message;
+ if(!event.data.ok)status.scrollIntoView({block:'nearest'});
 });
 window.addEventListener('pagehide',saveGame);
+window.addEventListener('storage',e=>{
+ if(game?.result&&e.key===archivePrefix+game.id&&readFinished(game.id)?.sent){game.sent=true;refreshSend()}
+});
 setInterval(tick,100);
 renderMatch();

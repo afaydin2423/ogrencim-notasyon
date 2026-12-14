@@ -29,15 +29,28 @@ function enableAudio(){
  if(!sound)return;
  try{audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state==='suspended')audio.resume().catch(()=>{})}catch{}
 }
+const knockSounds=[];
 function playTone(capture){
  if(!sound||!audio)return;
  try{
-  for(const [delay,hz] of capture?[[0,395],[.055,225]]:[[0,565]]){
-   const t=audio.currentTime+delay,o=audio.createOscillator(),v=audio.createGain();
-   o.type='triangle';o.frequency.setValueAtTime(hz,t);o.frequency.exponentialRampToValueAtTime(hz*.45,t+.075);
-   v.gain.setValueAtTime(.0001,t);v.gain.exponentialRampToValueAtTime(.15,t+.004);v.gain.exponentialRampToValueAtTime(.0001,t+.095);
-   o.connect(v).connect(audio.destination);o.start(t);o.stop(t+.1);
+  const k=capture?1:0;
+  if(!knockSounds[k]){
+   const rate=audio.sampleRate;
+   const buffer=audio.createBuffer(1,Math.ceil(.24*rate),rate);
+   const samples=buffer.getChannelData(0);
+   for(const [delay,pitch,level] of [[0,1.12,.32],[.096,capture ? .79:.95,capture ? .59:.44]]){
+    let noise=0;
+    for(let i=0;i<rate*.13;i++){
+     const t=i/rate,a=2*Math.PI*pitch*t;
+     noise=noise*.32+(Math.random()-.5)*1.36;
+     const wood=.54*Math.sin(425*a)*Math.exp(-64*t)+.39*Math.sin(941*a)*Math.exp(-105*t)+.22*Math.sin(1820*a)*Math.exp(-170*t);
+     samples[i+Math.round(delay*rate)]+=level*Math.min(1,t*3000)*(wood+.82*noise*Math.exp(-330*t));
+    }
+   }
+   knockSounds[k]=buffer;
   }
+  const source=audio.createBufferSource();
+  source.buffer=knockSounds[k];source.connect(audio.destination);source.start();
  }catch{}
 }
 element('audioSwitch').onclick=()=>{
@@ -157,7 +170,70 @@ function renderClocks() {
  element('computerClock').textContent = showClock(remaining(opponent));
  element('studentClock').textContent = showClock(remaining(game.student));
 }
+let drag;
+function dropCell(e){
+ const b=board.getBoundingClientRect();
+ let y=Math.floor((e.clientY-b.top)*8/b.height),x=Math.floor((e.clientX-b.left)*8/b.width);
+ if(x<0||x>7||y<0||y>7)return null;
+ const cell=board.children[y*8+x];
+ return game.student==='b'?{r:7-y,c:7-x,cell}:{r:y,c:x,cell};
+}
+function cancelDrag(){
+ const d=drag;
+ if(!d)return;
+ drag=undefined;
+ d.target?.classList.remove('drop-cell');
+ d.button.classList.remove('lifting');
+ d.icon.style.transform='';
+ if(d.button.hasPointerCapture(d.id))d.button.releasePointerCapture(d.id);
+}
+function makeDraggable(button,r,c){
+ button.classList.add('movable');
+ let suppress=false;
+ button.onclick=e=>{
+  if(!suppress||e.detail===0)selectSquare(r,c);
+  suppress=false;
+ };
+ button.oncontextmenu=e=>{if(drag)e.preventDefault()};
+ button.onpointerdown=e=>{
+  if(e.button!==0||e.isPrimary===false||drag||!matchActive()||turnStarted===undefined)return;
+  suppress=false;enableAudio();
+  const icon=button.querySelector('.piece');
+  if(!icon)return;
+  const rect=button.getBoundingClientRect();
+  button.setPointerCapture(e.pointerId);
+  drag={button,icon,id:e.pointerId,x:e.clientX,y:e.clientY,cx:rect.left+rect.width/2,cy:rect.top+rect.height/2};
+ };
+ button.onpointermove=e=>{
+  const d=drag;
+  if(!d||d.id!==e.pointerId)return;
+  if(!d.moving&&Math.hypot(e.clientX-d.x,e.clientY-d.y)<5)return;
+  d.moving=suppress=true;
+  button.classList.add('lifting');
+  const lift=e.pointerType==='touch'?Math.min(26,button.clientHeight*.5):0;
+  d.icon.style.transform='translate('+(e.clientX-d.cx)+'px,'+(e.clientY-d.cy-lift)+'px) scale(1.1)';
+  d.target?.classList.remove('drop-cell');
+  d.target=dropCell(e)?.cell;
+  d.target?.classList.add('drop-cell');
+ };
+ button.onpointerup=e=>{
+  const d=drag;
+  if(!d||d.id!==e.pointerId)return;
+  const dest=dropCell(e);
+  cancelDrag();
+  if(!d.moving)return;
+  e.preventDefault();
+  if(!dest||!matchActive())return;
+  if(!legal(positions.at(-1),r,c).some(m=>m.y===dest.r&&m.x===dest.c))return;
+  selected={r,c};selectSquare(dest.r,dest.c);
+ };
+ button.onpointercancel=button.onlostpointercapture=e=>{if(drag?.id===e.pointerId)cancelDrag()};
+}
+window.addEventListener('blur',cancelDrag);
+window.addEventListener('resize',cancelDrag);
+
 function renderBoard() {
+ cancelDrag();
  board.replaceChildren();
  const position = positions[reviewPly ?? positions.length - 1];
  const flipped = game ? game.student === 'b' : fields.color.value === 'Siyah';
@@ -174,6 +250,7 @@ function renderBoard() {
   if (!col) square.insertAdjacentHTML('beforeend','<span class="rank">'+(8-r)+'</span>');
   if (row===7) square.insertAdjacentHTML('beforeend','<span class="file">'+files[c]+'</span>');
   square.onclick = () => selectSquare(r,c);
+  if(matchActive()&&position.turn===game.student&&piece&&side(piece)===game.student)makeDraggable(square,r,c);
   board.append(square);
  }
 }

@@ -1,10 +1,11 @@
-const { copyFileSync, mkdirSync } = require('node:fs');
+const { copyFileSync, cpSync, mkdirSync } = require('node:fs');
 const { join } = require('node:path');
 
 const source = join(__dirname, '..');
 const output = join(__dirname, 'site');
 const assets = [
   'index.html',
+  'v4-mac-menu.js',
   'notasyon-saat.js',
   'notasyon-ust-menu.css',
   'ogrenci_26b_imzali_kisayol_logo.png',
@@ -16,3 +17,6 @@ mkdirSync(output, { recursive: true });
 for (const asset of assets) {
   copyFileSync(join(source, asset), join(output, asset));
 }
+
+const matchDir = 'bilgisayara-karsi';
+cpSync(join(source, matchDir), join(output, matchDir), { recursive: true });

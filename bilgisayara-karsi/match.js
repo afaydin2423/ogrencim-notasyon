@@ -3,7 +3,7 @@ const openingFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const skills = [0, 4, 9, 15, 20];
 const thinkTimes = [100, 180, 320, 500, 850];
 const element = id => document.getElementById(id);
-let game, worker, selected, reviewPly, turnStarted, engineTimer;
+let game, worker, selected, reviewPly, turnStarted, engineTimer, moveTimer;
 let positions = [parseFen(openingFen)];
 
 function ownerKey(){
@@ -193,6 +193,8 @@ function renderMatch() {
  refreshSend();
 }
 function stopEngine() {
+ clearTimeout(moveTimer);
+ moveTimer=undefined;
  clearTimeout(engineTimer);
  worker?.terminate();
  worker = undefined;
@@ -300,7 +302,17 @@ function startEngine() {
     const uci=line.split(' ')[1];
     const move=allLegal(p).find(m=>sq(m.r,m.c)+sq(m.y,m.x)===uci.slice(0,4));
     if (p.turn===game.student||!move) { failure(); return; }
-    playMove(move,uci[4]||'q');
+    if(moveTimer!==undefined)continue;
+    const targetMs=1500+Math.floor(Math.random()*501);
+    const wait=Math.max(0,Math.min(targetMs-(performance.now()-turnStarted),remaining(p.turn)-100));
+    const currentWorker=worker;
+    const commit=()=>{
+     moveTimer=undefined;
+     if(worker===currentWorker && matchActive() && positions.at(-1)===p && p.turn!==game.student)
+      playMove(move,uci[4]||'q');
+    };
+    if(wait>0)moveTimer=setTimeout(commit,wait);
+    else commit();
    }
   }
  };

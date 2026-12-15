@@ -909,7 +909,7 @@ if(computerPgn){
  const tags=studentPgnTags(computerPgn);
  computerTitle=tags.get('event')||'';
  const color=tags.get('studentcolor');
- if(!/^Bilgisayara karşı · Seviye [1-5] · \d+\+\d+$/u.test(computerTitle)||
+ if(!/^Bilgisayara karşı · Seviye [1-6] · \d+\+\d+$/u.test(computerTitle)||
     !['White','Black'].includes(color)||!['1-0','0-1','1/2-1/2'].includes(tags.get('result'))){
   status('Bilgisayara karşı maç bilgileri geçersiz.');return;
  }
@@ -962,5 +962,5 @@ body>.final-head{position:relative;z-index:2;width:100%;margin:0;order:0}
   const originalLogout=window.int26logout;
   if(typeof originalLogout==='function')window.int26logout=function(){originalLogout();studentQuickStatus('Oturum kapatıldı.');};
 })();
-</script><script src="./v4-mac-menu.js?v=12" defer></script>
+</script><script src="./v4-mac-menu.js?v=17" defer></script>
 </body></html>

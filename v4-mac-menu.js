@@ -114,7 +114,7 @@
    clean.removeAttribute('src');frame.replaceWith(clean);frame=clean;
   }
   lastAccount=current;
-  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=13';
+  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=17';
   if(!dialog.open)dialog.showModal();
   fitMatch();requestAnimationFrame(fitMatch);
  };
@@ -131,7 +131,7 @@
    return;
   }
   const pgn=event.data.pgn;
-  if(typeof pgn!=='string'||!/^\[Event "Bilgisayara karşı · Seviye [1-5] · \d+\+\d+"\]/u.test(pgn)){
+  if(typeof pgn!=='string'||!/^\[Event "Bilgisayara karşı · Seviye [1-6] · \d+\+\d+"\]/u.test(pgn)){
    reply(false,'Maç bilgileri doğrulanamadı.');
    return;
   }

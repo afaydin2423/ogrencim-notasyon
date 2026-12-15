@@ -1,7 +1,7 @@
 const openingFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
-const skills = [0, 4, 9, 15, 20];
-const thinkTimes = [100, 180, 320, 500, 850];
+const skills = [0, 4, 9, 15, 18, 20];
+const thinkTimes = [100, 180, 320, 500, 850, 1350];
 const element = id => document.getElementById(id);
 let game, worker, selected, reviewPly, turnStarted, engineTimer, moveTimer;
 let positions = [parseFen(openingFen)];
@@ -91,7 +91,7 @@ function analysisEligible(g){
  return Boolean(g?.result && g.moves.length && Number(g.minutes)>=10);
 }
 function showResult(saved){
- element("prize").textContent=owner?(scoreFor(game)?"+"+scoreFor(game)+" puan":""):earned(game,[...localMatches(),game]);
+ element("prize").textContent=owner?"Puan hesaplanıyor…":earned(game,[...localMatches(),game]);
  element('resultTitle').textContent=outcomeName(game);
  element('reason').textContent=game.reason+' · '+game.result;
  element('resultMeta').textContent=meta(game);
@@ -148,8 +148,8 @@ async function pushFinished(g,notify=false){
  try{
   if(!(await parent.v4ArchiveRequest(owner,[g])).ok)throw Error();
   tell('✓ Merkezi arşive kaydedildi.');
-  if(notify)try{await centralRewards(g)}catch{tell('✓ Merkezi arşive kaydedildi. Puanlar için Maçlarım’ı yenile.')}
- }catch{tell('Arşiv bağlantısı kurulamadı. Maçlarım’ı açarak tekrar dene.')}
+  if(notify)try{await centralRewards(g)}catch{if(game===g)element('prize').textContent='';tell('✓ Merkezi arşive kaydedildi. Puanlar için Maçlarım’ı yenile.')}
+ }catch{if(game===g&&notify)element('prize').textContent='';tell('Arşiv bağlantısı kurulamadı. Maçlarım’ı açarak tekrar dene.')}
 }
 let archiveVersion=0;
 async function loadArchive(){
@@ -540,21 +540,48 @@ window.addEventListener('storage',e=>{
 });
 setInterval(tick,100);
 
-const medals=['Piyon','At','Fil','Kale','Vezir'];
-function scoreFor(g){
- return [1,2,3,4,5].includes(g.level)&&((g.student==='w'&&g.result==='1-0')||(g.student==='b'&&g.result==='0-1'))?10*g.level:0;
-}
-function rewards(games){
- const unique=[...new Map(games.map(g=>[g.id,g])).values()];
- const wins=unique.filter(scoreFor),counts=medals.map((_,i)=>wins.filter(g=>g.level===i+1).length);
- const badges=[unique.length&&'İlk maç',wins.length&&'İlk zafer',unique.length>=10&&'10 maç',
- new Set(wins.map(g=>g.student)).size===2&&'İki renkte zafer',counts[4]&&'Seviye 5 zaferi'].filter(Boolean);
- return {counts,badges,total:wins.reduce((n,g)=>n+scoreFor(g),0)};
+const medals=['Piyon','At','Fil','Kale','Vezir','Şah'];
+const gates=[1000,1200,1400,1500,1600,1800],winValues=[2,3,4,5,6,7],drawValues=[1,1,1,1,2,2],lossValues=[1,1,2,2,3,3];
+const targets=[30,40,50,50,60];
+function rewards(games,focus){
+ const list=[...new Map(games.map(g=>[g.id,g])).values()].sort((a,b)=>a.ended-b.ended||(a.id<b.id?-1:a.id>b.id?1:0));
+ let rank=1,stageWins=0,total=1000,gain=0,reason='',up=false;
+ const colors=new Set(),counts=medals.map(()=>0),badges=[],fresh=[];
+ const award=(label,g)=>{if(!badges.includes(label)){badges.push(label);if(g.id===focus)fresh.push(label)}};
+ list.forEach((g,i)=>{
+  const win=(g.student==='w'&&g.result==='1-0')||(g.student==='b'&&g.result==='0-1'),level=Number(g.level);
+  award('İlk maç',g);
+  if(i===9)award('10 maç',g);
+  if(win){
+   award('İlk zafer',g);colors.add(g.student);
+   if(colors.size===2)award('İki renkte zafer',g);
+   if(level===6)award('Şah zaferi',g);
+   if(level===5)award('Seviye 5 zaferi',g);
+   if(++counts[level-1]===1&&g.id===focus)fresh.push(medals[level-1]+' madalyası');
+  }
+  const skip=g.minutes<10?'10 dakikanın altı':level<rank?'Alt seviyede antrenman':'';
+  const prev=total,priorRank=rank;
+  if(!skip){
+   const change=win?winValues[rank-1]:g.result==='1/2-1/2'?drawValues[rank-1]:-lossValues[rank-1];
+   total=Math.max(gates[rank-1],Math.min(rank===6?2000:gates[rank]-1,total+change));
+   if(rank<6&&win&&++stageWins===targets[rank-1]){
+    total=gates[rank];rank++;stageWins=0;
+   }
+  }
+  if(g.id===focus){gain=total-prev;reason=skip;up=rank>priorRank?rank:false}
+ });
+ return {counts,total,rank,stageWins,gain,reason,up,badges,fresh};
 }
 function earned(g,games){
- const before=rewards(games.filter(x=>x.id!==g.id)),now=rewards(games);
- const fresh=now.badges.filter(x=>!before.badges.includes(x));
- return [scoreFor(g)&&('+'+scoreFor(g)+' puan'),scoreFor(g)&&!before.counts[g.level-1]&&('🏅 '+medals[g.level-1]+' madalyası'),fresh.length&&('Yeni rozet · '+fresh.join(' · ')),'Toplam '+now.total+' puan'].filter(Boolean).join('\n');
+ const r=rewards(games,g.id);
+ return [r.reason||((r.up?'Seviye geçişi dahil ':'')+(r.gain>0?'+':'')+r.gain+' puan'),'V4 · '+r.total+' puan · '+medals[r.rank-1],
+ r.up&&('🎉 Tebrikler! '+medals[r.up-1]+' seviyesine yükseldin!'),
+ r.fresh.length&&('🏅 '+r.fresh.join(' · '))].filter(Boolean).join('\n');
+}
+function journey(r){
+ const span=targets[r.rank-1]||1,done=r.stageWins,percent=Math.floor(100*done/span),left=span-done;
+ return '<div class="awardHead"><b>V4 · '+medals[r.rank-1]+' seviyesi</b><strong>'+r.total+' puan</strong></div>'+
+ (r.rank===6?'<p>♚ Şah · En üst seviyedesin! En yüksek puan 2000.</p>':'<progress style="width:100%;accent-color:#22684d" max="'+span+'" value="'+done+'" aria-label="Seviye ilerlemesi"></progress><div class="awardNote">%'+percent.toLocaleString('tr-TR')+' · '+medals[r.rank]+' seviyesine '+left+' galibiyet kaldı.<br>Bu seviyede '+done+' / '+span+' galibiyet.</div>')+'<h4 style="margin:12px 0 6px">Madalyalarım</h4>';
 }
 async function centralRewards(g){
  const map=new Map(localMatches().map(x=>[x.id,x]));
@@ -569,11 +596,11 @@ async function centralRewards(g){
  if(game===g&&ownerKey()===owner)element('prize').textContent=earned(map.get(g.id),[...map.values()]);
 }
 function medalShelf(list){
- const {counts,total}=rewards(list);
- return '<div class="awardHead"><b>Madalyalarım</b><strong>'+total+' puan</strong></div><div class="shelf">'+medals.map((name,i)=>{
+ const r=rewards(list),counts=r.counts;
+ return journey(r)+'<div class="shelf">'+medals.map((name,i)=>{
  const won=counts[i]>0;
- return '<div class="award '+(won?'earned':'')+'" style="--metal:'+['#b5602b','#61748f','#18755e','#6e48a0','#946600'][i]+'"><small>Sv. '+(i+1)+'</small><i aria-hidden="true">'+['♟','♞','♝','♜','♛'][i]+'</i><b>'+name+'</b><small>'+(won?counts[i]+' gal.':'Kilitli')+'</small></div>';
- }).join('')+'</div><div class="awardNote">İlk galibiyetinle madalyayı aç. Her galibiyette seviye başına 10 puan kazan.</div>';
+ return '<div class="award '+(won?'earned':'')+'" style="--metal:'+['#b5602b','#61748f','#18755e','#6e48a0','#946600','#293d70'][i]+'"><small>Sv. '+(i+1)+'</small><i aria-hidden="true">'+['♟','♞','♝','♜','♛','♚'][i]+'</i><b>'+name+'</b><small>'+(won?counts[i]+' gal.':'Kilitli')+'</small></div>';
+ }).join('')+'</div><div class="awardNote">Her zorlukta ilk galibiyet bir madalya açar. Madalya kazanmak puan seviyeni değiştirmez. Puan için 10 dk veya üstü ve en az kendi seviyeni seç. <details><summary>Puan tablosu</summary>Puan, ulaştığın seviyeye göre hesaplanır. Daha güçlü rakip seçmek ek puan getirmez.<br>Seviye · Galibiyet / Beraberlik / Yenilgi<br>'+medals.map((m,i)=>m+' ('+gates[i]+') · +'+winValues[i]+' / +'+drawValues[i]+' / −'+lossValues[i]).join('<br>')+'<br>Geçişler sırasıyla 30, 40, 50, 50 ve 60 galibiyette gerçekleşir. Puanın bir sonraki seviyenin bir puan altına ulaştığında galibiyet sayacın ilerlemeye devam eder. Hedefe ulaşınca yeni seviyenin başlangıç puanına tamamlanır. Şah seviyesinde 1800–2000 arasında kalır. V4 puanı resmî UKD değildir.</details></div>';
 }
 function progressData(games,level='',now=Date.now()){
  const local=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Istanbul',year:'numeric',month:'numeric'});

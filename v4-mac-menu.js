@@ -114,7 +114,7 @@
    clean.removeAttribute('src');frame.replaceWith(clean);frame=clean;
   }
   lastAccount=current;
-  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=12';
+  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=13';
   if(!dialog.open)dialog.showModal();
   fitMatch();requestAnimationFrame(fitMatch);
  };

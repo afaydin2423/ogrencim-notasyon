@@ -91,7 +91,7 @@ function analysisEligible(g){
  return Boolean(g?.result && g.moves.length && Number(g.minutes)>=10);
 }
 function showResult(saved){
- element("prize").textContent=saved?badgesFor(game):"";
+ element("prize").textContent=owner?(scoreFor(game)?"+"+scoreFor(game)+" puan":""):earned(game,[...localMatches(),game]);
  element('resultTitle').textContent=outcomeName(game);
  element('reason').textContent=game.reason+' · '+game.result;
  element('resultMeta').textContent=meta(game);
@@ -140,7 +140,7 @@ function localMatches(){
  }catch{warnSave()}
  return games;
 }
-async function pushFinished(g){
+async function pushFinished(g,notify=false){
  if(!owner||owner!==ownerKey())return;
  const info=element('cloudInfo');
  const tell=t=>{if(game===g&&owner===ownerKey())info.textContent=t};
@@ -148,6 +148,7 @@ async function pushFinished(g){
  try{
   if(!(await parent.v4ArchiveRequest(owner,[g])).ok)throw Error();
   tell('✓ Merkezi arşive kaydedildi.');
+  if(notify)try{await centralRewards(g)}catch{tell('✓ Merkezi arşive kaydedildi. Puanlar için Maçlarım’ı yenile.')}
  }catch{tell('Arşiv bağlantısı kurulamadı. Maçlarım’ı açarak tekrar dene.')}
 }
 let archiveVersion=0;
@@ -360,7 +361,7 @@ function finish(result, reason) {
  status.textContent = reason;
  stopEngine();
  saveGame();
- renderMatch();showResult(stored);pushFinished(game);
+ renderMatch();showResult(stored);pushFinished(game,true);
 }
 function selectSquare(r,c) {
  if (!matchActive() || turnStarted === undefined || positions.at(-1).turn !== game.student) return;
@@ -539,21 +540,40 @@ window.addEventListener('storage',e=>{
 });
 setInterval(tick,100);
 
-function achievements(list){
- const wins=list.filter(g=>outcomeName(g)==='Kazandın!');
- return [list.length&&'İlk maç',wins.length&&'İlk zafer',list.length>=10&&'10 maç',
- new Set(wins.map(g=>g.student)).size===2&&'İki renkte zafer',wins.some(g=>g.level===5)&&'Seviye 5 zaferi'].filter(Boolean);
+const medals=['Piyon','At','Fil','Kale','Vezir'];
+function scoreFor(g){
+ return [1,2,3,4,5].includes(g.level)&&((g.student==='w'&&g.result==='1-0')||(g.student==='b'&&g.result==='0-1'))?10*g.level:0;
 }
-function badgesFor(g){
- try{
-  const others=[],db=store();
-  for(let i=0;i<db.length;i++){
-   const k=db.key(i);
-   if(k.startsWith(archivePrefix)&&k!==archivePrefix+g.id)others.push(JSON.parse(db.getItem(k)));
-  }
-  const old=achievements(others),fresh=achievements([...others,g]).filter(x=>!old.includes(x));
-  return fresh.length?'🏅 Yeni rozet · '+fresh.join(' · '):'';
- }catch{return ''}
+function rewards(games){
+ const unique=[...new Map(games.map(g=>[g.id,g])).values()];
+ const wins=unique.filter(scoreFor),counts=medals.map((_,i)=>wins.filter(g=>g.level===i+1).length);
+ const badges=[unique.length&&'İlk maç',wins.length&&'İlk zafer',unique.length>=10&&'10 maç',
+ new Set(wins.map(g=>g.student)).size===2&&'İki renkte zafer',counts[4]&&'Seviye 5 zaferi'].filter(Boolean);
+ return {counts,badges,total:wins.reduce((n,g)=>n+scoreFor(g),0)};
+}
+function earned(g,games){
+ const before=rewards(games.filter(x=>x.id!==g.id)),now=rewards(games);
+ const fresh=now.badges.filter(x=>!before.badges.includes(x));
+ return [scoreFor(g)&&('+'+scoreFor(g)+' puan'),scoreFor(g)&&!before.counts[g.level-1]&&('🏅 '+medals[g.level-1]+' madalyası'),fresh.length&&('Yeni rozet · '+fresh.join(' · ')),'Toplam '+now.total+' puan'].filter(Boolean).join('\n');
+}
+async function centralRewards(g){
+ const map=new Map(localMatches().map(x=>[x.id,x]));
+ map.set(g.id,g);
+ let cursor='';
+ do{
+  if(game!==g||ownerKey()!==owner)return;
+  const page=await parent.v4ArchiveRequest(owner,cursor);
+  for(const x of page.games)map.set(x.id,x);
+  cursor=page.next;
+ }while(cursor);
+ if(game===g&&ownerKey()===owner)element('prize').textContent=earned(map.get(g.id),[...map.values()]);
+}
+function medalShelf(list){
+ const {counts,total}=rewards(list);
+ return '<div class="awardHead"><b>Madalyalarım</b><strong>'+total+' puan</strong></div><div class="shelf">'+medals.map((name,i)=>{
+ const won=counts[i]>0;
+ return '<div class="award '+(won?'earned':'')+'" style="--metal:'+['#b5602b','#61748f','#18755e','#6e48a0','#946600'][i]+'"><small>Sv. '+(i+1)+'</small><i aria-hidden="true">'+['♟','♞','♝','♜','♛'][i]+'</i><b>'+name+'</b><small>'+(won?counts[i]+' gal.':'Kilitli')+'</small></div>';
+ }).join('')+'</div><div class="awardNote">İlk galibiyetinle madalyayı aç. Her galibiyette seviye başına 10 puan kazan.</div>';
 }
 function progressData(games,level='',now=Date.now()){
  const local=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Istanbul',year:'numeric',month:'numeric'});
@@ -595,7 +615,7 @@ function showProgress(games){
 }
 
 function showStats(list){
- const box=element('stats');box.replaceChildren();
+ const box=element('stats');box.replaceChildren();element('awards').innerHTML=medalShelf(list);
  if(!list.length)return;
  const row=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;box.append(e)};
  row('b',list.length+' maç · '+list.filter(g=>g.sent).length+' gönderildi');
@@ -603,7 +623,7 @@ function showStats(list){
   const n=list.filter(g=>outcomeName(g)===['Kazandın!','Berabere','Kaybettin'][i]).length;
   row('div',name+' '+n+' · %'+(100*n/list.length).toLocaleString('tr-TR',{maximumFractionDigits:1}));
  }
- row('span','🏅 '+achievements(list).join(' · '));
+ row('span','🏅 '+rewards(list).badges.join(' · '));
 }
 let lastAlert='',lastSave=0;
 function clockAlert(turn){

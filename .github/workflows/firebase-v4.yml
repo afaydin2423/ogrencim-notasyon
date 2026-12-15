@@ -1,0 +1,40 @@
+name: Firebase V4
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: firebase-v4-live
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main' && github.repository == 'afaydin2423/ogrencim-notasyon'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Prepare V4
+        run: |
+          node .cloudflare/prepare-assets.cjs
+          cd .cloudflare/site
+          for file in index.html v4-mac-menu.js notasyon-saat.js notasyon-ust-menu.css ogrenci_26b_ust_logo.png bilgisayara-karsi/{index.html,rules.js,match.js,engine/stockfish-19-lite-single.{js,wasm},engine/COPYING}; do
+            test -s "$file" || exit 1
+          done
+          printf '%s' '23c7b0b7-5d93-4933-abf7-202906bcb3be' > v4-kontrol.txt
+          printf '%s' "$GITHUB_SHA" > firebase-surum.txt
+      - uses: FirebaseExtended/action-hosting-deploy@29553fc0f0df023a63adbadd02d89f8e4011932a
+        with:
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_OGRENCIM_NOTASYON }}
+          projectId: ogrencim-notasyon
+          channelId: live
+      - name: Check published version
+        run: |
+          for n in {1..12}; do
+            if [ "$(curl --max-time 10 -fsS "https://ogrencim-notasyon.web.app/firebase-surum.txt?rev=$GITHUB_SHA")" = "$GITHUB_SHA" ]; then exit 0; fi
+            sleep 5
+          done
+          exit 1

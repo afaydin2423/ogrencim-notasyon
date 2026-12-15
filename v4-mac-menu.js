@@ -17,22 +17,35 @@
  close.textContent='Notasyona Dön';
  close.onclick=()=>dialog.close();
  let frame=document.createElement('iframe');
- frame.title='Bilgisayara Karşı Oyna';
+ frame.allow='autoplay';frame.title='Bilgisayara Karşı Oyna';
  frame.style.cssText='display:block;width:100%;height:calc(100% - 42px);border:0;';
  const sheet=document.createElement('style');
  sheet.textContent=`
  html:has(#v4ComputerMatch[open]),body:has(#v4ComputerMatch[open]){overflow:hidden}
  #v4ComputerMatch[open]{display:flex;flex-direction:column;box-sizing:border-box;overflow:hidden;gap:4px;height:94vh;height:94dvh}
  #v4ComputerMatch>button{align-self:flex-start;flex:none;width:auto;margin:0;min-height:40px;padding:6px 14px;touch-action:manipulation}
- #v4ComputerMatch>iframe{flex:1 1 0%;min-height:0;width:100%;height:0!important}
+ #v4ComputerMatch>iframe{box-sizing:border-box!important;min-width:0!important;max-width:100%!important;flex:1 1 0%;min-height:0;width:100%;height:0!important}
  @media(max-width:1180px),(pointer:coarse){
- #v4ComputerMatch[open]{width:100%!important;height:100vh!important;height:100dvh!important;max-height:100%!important;max-width:100%!important;margin:0;border:0!important;border-radius:0!important;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)!important}
+ #v4ComputerMatch[open]{position:fixed!important;inset:0 auto auto 0!important;min-width:0!important;min-height:0!important;width:var(--match-w,100vw)!important;height:var(--match-h,100vh)!important;max-height:100dvh!important;max-width:100vw!important;margin:0;border:0!important;border-radius:0!important;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)!important}
  #v4ComputerMatch>button{min-height:44px}
  }`;
  document.head.append(sheet);
  dialog.append(close,frame);
  document.body.append(dialog);
  const account=()=>window.int26isLoggedIn?.()?document.getElementById('int26user')?.value.trim()||'':'';
+ function fitMatch(){
+  if(!dialog.open)return;
+  const v=window.visualViewport;
+  if(v&&v.scale>1.02)return;
+  const w=Math.floor(Math.min(window.innerWidth,document.documentElement.clientWidth||window.innerWidth,v?.width||Infinity));
+  const h=Math.floor(Math.min(window.innerHeight,v?.height||Infinity));
+  if(w&&h){
+   dialog.style.setProperty('--match-w',w+'px');
+   dialog.style.setProperty('--match-h',h+'px');
+  }
+ }
+ window.addEventListener('resize',fitMatch);
+ window.visualViewport?.addEventListener('resize',fitMatch);
  let lastAccount;
  button.onclick=()=>{
   const current=account();
@@ -41,8 +54,9 @@
    clean.removeAttribute('src');frame.replaceWith(clean);frame=clean;
   }
   lastAccount=current;
-  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=3';
+  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=6';
   if(!dialog.open)dialog.showModal();
+  fitMatch();requestAnimationFrame(fitMatch);
  };
  dialog.addEventListener('close',()=>button.focus());
 

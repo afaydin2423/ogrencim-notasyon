@@ -196,7 +196,7 @@ form:has(#resign:not([hidden])) #resign{grid-column:1/-1}
 <li>Seviye, süre ve renk seç. 10+5, her oyuncuya 10 dakika ve her hamleden sonra 5 saniye verir.</li>
 <li>Maçı Başlat’a bas. Taşını tutup hedef kareye sürükle veya önce taşına, sonra hedef kareye dokun. Sarı kareler son hamleyi gösterir.</li>
 <li>Maç bitince hamleleri inceleyebilir ve PGN indirebilirsin. Başlangıç süresi 10 dakika veya daha uzunsa “Analiz için Antrenöre Gönder” düğmesine basıp onayla. Hamle başına ek süre bu sınıra dahil değildir.</li></ol>
-<p>Son 10 saniyende ses açıksa uyarı duyarsın. Yeniden açınca Maça Devam Et ile son kayda dönebilirsin. Biten maçta Tahtaya dön → Maçı değerlendir ile kritik hamleleri incele. Yalnızca gönderdiğin maçlar antrenörüne ulaşır.</p><p>Maçlarım bu tarayıcı ve siteye özeldir. Misafir maçları sekme kapanınca silinir.</p>
+<p>Son 10 saniyende ses açıksa uyarı duyarsın. Yeniden açınca Maça Devam Et ile son kayda dönebilirsin. Biten maçta Tahtaya dön → Maçı değerlendir ile kritik hamleleri incele. Yalnızca gönderdiğin maçlar antrenörüne ulaşır.</p><p>Giriş yaptıysan bitmiş bilgisayar maçların özel arşivine kaydedilir. Eski maçların bulunduğu her cihaz ve adreste Maçlarım’ı bir kez aç. Yarım kalan maçlar cihazında kalır. Misafir maçları sekme kapanınca silinir.</p>
 <button type="button" data-dismiss>Tamam</button></dialog>
 <dialog id="archive" aria-labelledby="archiveTitle"><h2 id="archiveTitle">Maçlarım</h2>
 <div id="stats"></div><section id="progressChart" aria-label="Gelişim grafiği">
@@ -204,9 +204,9 @@ form:has(#resign:not([hidden])) #resign{grid-column:1/-1}
 <p>Son 6 ay · Puan yüzdesi ve maç sayısı</p>
 <div id="progressBars"></div><div id="progressSummary" aria-live="polite"></div>
 <p>Ayrıntılar için bir ay seç. Galibiyet 1, beraberlik ½, mağlubiyet 0 puan. Çizgi, o ay maç olmadığını gösterir.</p></section>
-<p id="archiveInfo"></p><div id="records"></div><button type="button" data-dismiss>Kapat</button></dialog>
+<p id="archiveInfo" role="status"></p><button type="button" id="retryArchive" hidden>Arşivi yenile</button><div id="records"></div><button type="button" data-dismiss>Kapat</button></dialog>
 <dialog id="outcome" aria-labelledby="resultTitle"><small>MAÇ SONUCU</small>
-<h2 id="resultTitle"></h2><p id="reason"></p><p id="resultMeta"></p><p id="prize"></p><p id="savedInfo"></p>
+<h2 id="resultTitle"></h2><p id="reason"></p><p id="resultMeta"></p><p id="prize"></p><p id="savedInfo"></p><p id="cloudInfo" role="status"></p>
 <button type="button" id="sendNow">Analiz için Antrenöre Gönder</button>
 <button type="button" id="pgnNow">PGN İndir</button>
 <button type="button" data-dismiss>Tahtaya dön</button></dialog>
@@ -268,4 +268,4 @@ document.querySelector('#saveTempo').addEventListener('click',()=>{
  }
 });
 syncTempo();
-</script><script src="rules.js"></script><script src="match.js?v=11"></script></html>
+</script><script src="rules.js"></script><script src="match.js?v=12"></script></html>

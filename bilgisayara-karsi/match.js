@@ -71,7 +71,7 @@ element('audioSwitch').onclick=()=>{
  try{localStorage.setItem('v4.chess.audio',sound?'on':'off')}catch{}
 };
 soundLabel();
-const scopeText=owner?'Bu tarayıcıda, bu site adresinde saklanır.':'Misafir maçları yalnızca bu sekmede saklanır.';
+const scopeText=owner?'Giriş yaptığın hesapla eşitlenir.':'Misafir maçları yalnızca bu sekmede saklanır.';
 element('saveNotice').textContent=owner?'':scopeText;
 function warnSave(){element('saveNotice').textContent='Kayıt yapılamadı. Maç bitince PGN indir.'}
 function outcomeName(g){
@@ -118,7 +118,7 @@ function refreshSend(){
  element('rematch').disabled=!!pending;
 }
 function openRecord(g){
- if(matchActive()||pending)return;
+ if(matchActive()||pending||owner!==ownerKey())return;
  try{
   const list=[parseFen(openingFen),...g.moves.map(m=>parseFen(m.fen))];
   game=g;positions=list;reviewPly=selected=turnStarted=undefined;
@@ -126,20 +126,76 @@ function openRecord(g){
   window.scrollTo(0,0);
  }catch{element('archiveInfo').textContent='Bu kayıt açılamadı.'}
 }
-element('historyBtn').onclick=()=>{
- if(owner!==ownerKey()){status.textContent='Hesap değişti. Maç ekranını yeniden aç.';return}
- const list=element('records');list.replaceChildren();
+function localMatches(){
  const games=[];
  try{
   const db=store();
   for(let i=0;i<db.length;i++){
-   const key=db.key(i);
-   if(key?.startsWith(archivePrefix)){
-    const g=readFinished(key.slice(archivePrefix.length));
+   const k=db.key(i);
+   if(k?.startsWith(archivePrefix)){
+    const g=readFinished(k.slice(archivePrefix.length));
     if(g?.result&&Array.isArray(g.moves))games.push(g);
    }
   }
  }catch{warnSave()}
+ return games;
+}
+async function pushFinished(g){
+ if(!owner||owner!==ownerKey())return;
+ const info=element('cloudInfo');
+ const tell=t=>{if(game===g&&owner===ownerKey())info.textContent=t};
+ tell('Merkezi arşive kaydediliyor…');
+ try{
+  if(!(await parent.v4ArchiveRequest(owner,[g])).ok)throw Error();
+  tell('✓ Merkezi arşive kaydedildi.');
+ }catch{tell('Arşiv bağlantısı kurulamadı. Maçlarım’ı açarak tekrar dene.')}
+}
+let archiveVersion=0;
+async function loadArchive(){
+ if(matchActive()||pending||owner!==ownerKey())return;
+ const version=++archiveVersion,dialog=element('archive'),info=element('archiveInfo');
+ const current=()=>archiveVersion===version&&dialog.open&&owner===ownerKey();
+ const local=localMatches();
+ renderArchive(local);
+ if(!dialog.open)dialog.showModal();
+ element('retryArchive').hidden=!owner;
+ if(!owner)return;
+ info.textContent='Merkezi arşiv güncelleniyor…';
+ const map=new Map(local.map(g=>[g.id,g])),remote=new Map();
+ try{
+  let cursor='';
+  do{
+   const page=await parent.v4ArchiveRequest(owner,cursor);
+   if(!current())return;
+   for(const g of page.games){
+    remote.set(g.id,g);
+    const old=map.get(g.id);
+    map.set(g.id,{...g,sent:!!(old?.sent||g.sent)});
+    if(old&&!old.sent&&g.sent)persist(g);
+    if(game?.id===g.id&&g.sent){game.sent=true;refreshSend()}
+   }
+   cursor=page.next;
+  }while(cursor);
+  const missing=local.filter(g=>!remote.has(g.id)||(g.sent&&!remote.get(g.id).sent));
+  for(let i=0;i<missing.length;){
+   if(!current())return;
+   const batch=[missing[i++]];
+   while(i<missing.length&&batch.length<10&&JSON.stringify([...batch,missing[i]]).length<550000)batch.push(missing[i++]);
+   if(!(await parent.v4ArchiveRequest(owner,batch)).ok)throw Error();
+  }
+  if(!current())return;
+  renderArchive([...map.values()]);
+  info.textContent=map.size?'✓ Merkezi arşiv güncel. İncelemek için bir maç seç.':'Henüz bitmiş maçın yok.';
+ }catch{
+  if(!current())return;
+  renderArchive([...map.values()]);
+  info.textContent='Arşiv güncellenemedi. Liste eksik olabilir. Bağlantını ve öğrenci girişini kontrol edip yenile.';
+ }
+}
+element('historyBtn').onclick=loadArchive;
+element('retryArchive').onclick=loadArchive;
+function renderArchive(games){
+ const list=element('records');list.replaceChildren();
  element('archiveInfo').textContent=(games.length?'İncelemek için bir maç seç. ':'Henüz bitmiş maçın yok. ')+scopeText;
  showStats(games);showProgress(games);
  for(const g of games.sort((a,b)=>b.ended-a.ended)){
@@ -148,7 +204,7 @@ element('historyBtn').onclick=()=>{
   info.textContent=new Date(g.ended).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})+' · '+meta(g)+(g.sent?' · ✓ Antrenöre gönderildi':'');
   btn.append(info);btn.onclick=()=>openRecord(g);list.append(btn);
  }
- element('archive').showModal();
+
 };
 element('guideBtn').onclick=()=>element('guide').showModal();
 for(const btn of document.querySelectorAll('[data-dismiss]'))btn.onclick=()=>btn.closest('dialog').close();
@@ -304,7 +360,7 @@ function finish(result, reason) {
  status.textContent = reason;
  stopEngine();
  saveGame();
- renderMatch();showResult(stored);
+ renderMatch();showResult(stored);pushFinished(game);
 }
 function selectSquare(r,c) {
  if (!matchActive() || turnStarted === undefined || positions.at(-1).turn !== game.student) return;
@@ -472,7 +528,7 @@ window.addEventListener('message',event=>{
  if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='v4-computer-game-result')return;
  if(!pending)return;
  const sentGame=pending;pending=null;
- if(event.data.ok===true){sentGame.sent=true;persist(sentGame)}
+ if(event.data.ok===true){sentGame.sent=true;persist(sentGame);pushFinished(sentGame)}
  refreshSend();
  status.textContent=event.data.message;
  if(!event.data.ok)status.scrollIntoView({block:'nearest'});

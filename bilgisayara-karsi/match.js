@@ -141,7 +141,7 @@ element('historyBtn').onclick=()=>{
   }
  }catch{warnSave()}
  element('archiveInfo').textContent=(games.length?'İncelemek için bir maç seç. ':'Henüz bitmiş maçın yok. ')+scopeText;
- showStats(games);
+ showStats(games);showProgress(games);
  for(const g of games.sort((a,b)=>b.ended-a.ended)){
   const btn=document.createElement('button'),info=document.createElement('span');
   btn.type='button';btn.textContent=outcomeName(g)+' · '+g.result;
@@ -499,6 +499,45 @@ function badgesFor(g){
   return fresh.length?'🏅 Yeni rozet · '+fresh.join(' · '):'';
  }catch{return ''}
 }
+function progressData(games,level='',now=Date.now()){
+ const local=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Istanbul',year:'numeric',month:'numeric'});
+ function index(ms){
+  const [m,y]=local.format(ms).split('/').map(Number);
+  return y*12+m-1;
+ }
+ const first=index(now)-5;
+ const rows=Array.from({length:6},(_,i)=>({month:['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'][(first+i)%12],year:Math.floor((first+i)/12),w:0,d:0,l:0,n:0,score:null}));
+ for(const g of games){
+  if(!Number.isFinite(g.ended)||!['w','b'].includes(g.student)||!['1-0','0-1','1/2-1/2'].includes(g.result)||(level&&Number(level)!==Number(g.level)))continue;
+  const r=rows[index(g.ended)-first];if(!r)continue;
+  if(g.result==='1/2-1/2')r.d++;else if((g.result==='1-0')===(g.student==='w'))r.w++;else r.l++;
+  r.n++;r.score=Math.round(100*(r.w+r.d/2)/r.n);
+ }
+ return rows;
+}
+function showProgress(games){
+ const host=element('progressChart');if(!host)return;
+ const filter=element('progressLevel'),bars=element('progressBars'),summary=element('progressSummary');
+ function draw(){
+  const data=progressData(games,filter.value);
+  bars.replaceChildren();
+  const buttons=data.map(r=>{
+   const b=document.createElement('button');b.type='button';
+   const value=r.n?'%'+r.score:'–';
+   b.setAttribute('aria-label',r.month+' '+r.year+', '+r.n+' maç, '+value);
+   b.innerHTML='<strong>'+value+'</strong><span><i style="height:'+(r.score||0)+'%"></i></span><b>'+r.month+'</b><small>'+r.n+'</small>';
+   b.onclick=()=>{
+    for(const x of buttons)x.setAttribute('aria-pressed',String(b===x));
+    summary.textContent=r.month+' '+r.year+' · '+(r.n?r.n+' maç · '+r.w+' galibiyet, '+r.d+' beraberlik, '+r.l+' mağlubiyet':'Bu ay kayıtlı maç yok.');
+   };
+   bars.append(b);return b;
+  });
+  let i=5;while(i>0&&!data[i].n)i--;
+  buttons[data[i].n?i:5].click();
+ }
+ filter.onchange=draw;draw();
+}
+
 function showStats(list){
  const box=element('stats');box.replaceChildren();
  if(!list.length)return;

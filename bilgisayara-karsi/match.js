@@ -87,13 +87,16 @@ function persist(g){
   store().setItem(archivePrefix+g.id,JSON.stringify(g));return true;
  }catch{warnSave();return false}
 }
+function analysisEligible(g){
+ return Boolean(g?.result && g.moves.length && Number(g.minutes)>=10);
+}
 function showResult(saved){
  element("prize").textContent=saved?badgesFor(game):"";
  element('resultTitle').textContent=outcomeName(game);
  element('reason').textContent=game.reason+' · '+game.result;
  element('resultMeta').textContent=meta(game);
  element('savedInfo').textContent=(saved?'Maçlarım’a kaydedildi. '+scopeText:'Kayıt yapılamadı. PGN indir.')+
- (!owner?' Göndermek için maçtan önce V4 ana sayfasında giriş yap.':'');
+ (game.minutes<10?' Antrenöre gönderim için başlangıç süresi en az 10 dakika olmalı.':!owner?' Göndermek için maçtan önce V4 ana sayfasında giriş yap.':'');
  element('sendNow').hidden=element('sendComputerGame').hidden||game.sent===true;
  element('outcome').showModal();
 }
@@ -106,10 +109,10 @@ function refreshSend(){
  }
  element('summaryBox').hidden=!g?.result;
  element('sendComputerGame').disabled=!!pending||!!g?.sent;
- element('sendComputerGame').textContent=g?.sent?'✓ Antrenöre gönderildi':pending?'Gönderiliyor…':'Antrenöre Gönder';
+ element('sendComputerGame').textContent=g?.sent?'✓ Antrenöre gönderildi':pending?'Gönderiliyor…':'Analiz için Antrenöre Gönder';
  if(g?.result){
   element('summaryText').textContent=outcomeName(g)+' · '+g.result;
-  element('sentLabel').textContent=meta(g);
+  element('sentLabel').textContent=meta(g)+(g.minutes<10?' · Antrenöre gönderim en az 10 dakikalık maçlarda açılır.':'');
  }
  element('historyBtn').disabled=matchActive()||!!pending;
  element('rematch').disabled=!!pending;
@@ -278,7 +281,7 @@ function renderMatch() {
  element('resign').hidden = !active;
  element('resumeMatch').hidden = active || !readGame();
  element('rematch').hidden = active || !game;
- element('sendComputerGame').hidden = window.parent===window || !owner || !game?.result || !game.moves.length;
+ element('sendComputerGame').hidden = window.parent===window || !owner || !analysisEligible(game);
  for (const id of ['downloadGame','prevMove','nextMove']) element(id).hidden = !game?.result;
  element('prevMove').disabled = (reviewPly ?? positions.length-1) === 0;
  element('nextMove').disabled = (reviewPly ?? positions.length-1) === positions.length-1;
@@ -458,7 +461,7 @@ element('downloadGame').onclick=()=>{
  setTimeout(()=>URL.revokeObjectURL(url),1000);
 };
 element('sendComputerGame').onclick=()=>{
- if (!game?.result || !game.moves.length || window.parent===window||pending||game.sent)return;
+ if (!analysisEligible(game) || window.parent===window||pending||game.sent)return;
  if(!owner||ownerKey()!==owner){status.textContent='Maçtan önce öğrenci girişi gerekli. Bu maçı PGN olarak indirebilirsin.';return}
  if(readFinished(game.id)?.sent){game.sent=true;refreshSend();return}
  pending=game;refreshSend();status.textContent='Gönderiliyor…';

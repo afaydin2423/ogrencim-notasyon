@@ -94,7 +94,7 @@ form button[type=submit]{grid-column:1/-1}
 #saveNotice{font-size:12px;margin:0 0 8px}
 #summaryBox{border-left:4px solid #38755c;padding:9px;background:#eef6ef;margin-bottom:9px;border-radius:6px}
 #sentLabel{margin:4px 0 0;color:#21523d}
-#sendComputerGame{grid-column:1/-1;background:#246449;color:white}
+#sendNow,#sendComputerGame{white-space:normal;overflow-wrap:anywhere;height:auto;min-height:44px}#sendComputerGame{grid-column:1/-1;background:#246449;color:white}
 #sendComputerGame:disabled{background:#e3f1e6;color:#21523d}
 dialog{width:min(400px,94vw);max-height:90vh;max-height:90dvh;overflow:auto;overscroll-behavior:contain;border:1px solid #c2d9cd;padding:20px;border-radius:16px;color:#173730;box-shadow:0 14px 50px #122f2540}
 dialog::backdrop{background:#10291fa3}
@@ -174,7 +174,7 @@ form:has(#resign:not([hidden])) #resign{grid-column:1/-1}
 <button id="resumeMatch" type="button" hidden>Maça Devam Et</button>
 <button id="rematch" type="button" hidden>Rövanş</button>
 <button id="resign" type="button" hidden>Pes Et</button>
-<button id="sendComputerGame" type="button" hidden>Antrenöre Gönder</button>
+<button id="sendComputerGame" type="button" hidden>Analiz için Antrenöre Gönder</button>
 <button id="downloadGame" type="button" hidden>PGN İndir</button>
 <button id="prevMove" type="button" hidden>Önceki Hamle</button>
 <button id="nextMove" type="button" hidden>Sonraki Hamle</button>
@@ -184,14 +184,14 @@ form:has(#resign:not([hidden])) #resign{grid-column:1/-1}
 <ol><li>Maçlarını saklamak ve antrenörüne göndermek için önce V4 ana sayfasında giriş yap.</li>
 <li>Seviye, süre ve renk seç. 10+5, her oyuncuya 10 dakika ve her hamleden sonra 5 saniye verir.</li>
 <li>Maçı Başlat’a bas. Taşını tutup hedef kareye sürükle veya önce taşına, sonra hedef kareye dokun. Sarı kareler son hamleyi gösterir.</li>
-<li>Maç bitince hamleleri inceleyebilir, PGN indirebilir veya Antrenöre Gönder’e basabilirsin.</li></ol>
+<li>Maç bitince hamleleri inceleyebilir ve PGN indirebilirsin. Başlangıç süresi 10 dakika veya daha uzunsa “Analiz için Antrenöre Gönder” düğmesine basıp onayla. Hamle başına ek süre bu sınıra dahil değildir.</li></ol>
 <p>Son 10 saniyende ses açıksa uyarı duyarsın. Yeniden açınca Maça Devam Et ile son kayda dönebilirsin. Biten maçta Tahtaya dön → Maçı değerlendir ile kritik hamleleri incele. Yalnızca gönderdiğin maçlar antrenörüne ulaşır.</p><p>Maçlarım bu tarayıcı ve siteye özeldir. Misafir maçları sekme kapanınca silinir.</p>
 <button type="button" data-dismiss>Tamam</button></dialog>
 <dialog id="archive" aria-labelledby="archiveTitle"><h2 id="archiveTitle">Maçlarım</h2>
 <div id="stats"></div><p id="archiveInfo"></p><div id="records"></div><button type="button" data-dismiss>Kapat</button></dialog>
 <dialog id="outcome" aria-labelledby="resultTitle"><small>MAÇ SONUCU</small>
 <h2 id="resultTitle"></h2><p id="reason"></p><p id="resultMeta"></p><p id="prize"></p><p id="savedInfo"></p>
-<button type="button" id="sendNow">Antrenöre Gönder</button>
+<button type="button" id="sendNow">Analiz için Antrenöre Gönder</button>
 <button type="button" id="pgnNow">PGN İndir</button>
 <button type="button" data-dismiss>Tahtaya dön</button></dialog>
 
@@ -252,4 +252,4 @@ document.querySelector('#saveTempo').addEventListener('click',()=>{
  }
 });
 syncTempo();
-</script><script src="rules.js"></script><script src="match.js?v=8"></script></html>
+</script><script src="rules.js"></script><script src="match.js?v=10"></script></html>

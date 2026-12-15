@@ -114,7 +114,7 @@
    clean.removeAttribute('src');frame.replaceWith(clean);frame=clean;
   }
   lastAccount=current;
-  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=8';
+  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=10';
   if(!dialog.open)dialog.showModal();
   fitMatch();requestAnimationFrame(fitMatch);
  };
@@ -135,6 +135,8 @@
    reply(false,'Maç bilgileri doğrulanamadı.');
    return;
   }
+  const tc=pgn.match(/^\[TimeControl "(\d+)\+\d+"\]$/m);
+  if(!tc||Number(tc[1])<600){reply(false,'Başlangıç süresi en az 10 dakika olmalı.');return}
   sending=true;
   try{
    const ok=await window.int26send({computerPgn:pgn});

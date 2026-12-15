@@ -577,7 +577,7 @@ function showNoticeCount(notifications) {
   noticeCount.hidden = !unread;
   noticeBell.setAttribute('aria-label',unread ? 'Bildirimler, ' + unread + ' okunmamış' : 'Bildirimler');
 }
-async function refreshNoticeCount() {
+async function refreshNoticeCount() {if(guestKey)return document.hidden?undefined:grCount();
   const session = token;
   if (!session || document.hidden) return;
   const revision = ++noticeRevision;
@@ -603,7 +603,64 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden) void refreshNoticeCount();
 });
 const historyPanel = el('studentHistory');
-const historyButton = el('studentHistoryButton');
+const historyButton = el('studentHistoryButton');/*GUEST_REPORT_2*/
+const grBtn=document.createElement('button'),grBox=document.createElement('dialog');
+grBtn.hidden=true;grBtn.type='button';grBtn.textContent='Misafir Raporlarım';historyButton.after(grBtn);
+grBox.style.cssText='width:min(92vw,460px);max-height:80dvh;overflow:auto;border:1px solid #bfdacf;border-radius:16px;padding:16px;color:#16392f';
+grBox.innerHTML='<h3>Misafir Raporlarım</h3><button type="button">Yenile</button> <button type="button">Kapat</button><p role="status"></p><div></div>';
+document.body.append(grBox);
+const grList=grBox.querySelector('div'),grMsg=grBox.querySelector('p');
+let grRevision=0,grUnread=false;
+grBox.id='guestReportsDialog';
+async function grCount(id=0){
+ const session=token,version=++noticeRevision;
+ if(!guestKey||!session)return;
+ try{
+  const r=await fetch(guestEndpoint+'?notices=1'+(id?'&id='+id:''),{method:id?'POST':'GET',headers:{Authorization:'Bearer '+session},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(session!==token||version!==noticeRevision)return;
+  if(r.status===401){window.int26logout();return}
+  if(!r.ok)return;
+  const {unread}=await r.json();
+  if(session!==token||version!==noticeRevision||!Number.isSafeInteger(unread))return;
+  noticeCount.hidden=!unread;noticeCount.textContent=unread?String(unread):'';
+  noticeBell.setAttribute('aria-label',unread?unread+' okunmamış analiz raporu':'Misafir raporları');
+ }catch{}
+}
+function grStart(){grBtn.hidden=false;noticeBell.setAttribute('aria-controls',grBox.id);startNoticeBell();grCount()}
+function grShow(only=false){grUnread=only;grBox.querySelector('h3').textContent=only?'Yeni analiz raporları':'Misafir Raporlarım';grBox.showModal();grLoad();grCount()}
+
+function grClear(){noticeBell.setAttribute('aria-controls','studentActivity');grRevision++;grList.replaceChildren();grMsg.textContent='';grBox.close();grBtn.hidden=true}
+async function grLoad(before=0,id=0){
+ if(!guestKey||!token)return;
+ const revision=++grRevision,session=token;
+ const active=()=>revision===grRevision&&session===token&&grBox.open;
+ if(!before&&!id)grList.replaceChildren();
+ grMsg.textContent='Yükleniyor…';
+ try{
+  const res=await fetch(guestEndpoint+'?reports=1'+(grUnread?'&unread=1':'')+(id?'&id='+id:before?'&before='+before:''),{headers:{Authorization:'Bearer '+session},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
+  if(!res.ok)throw Error();
+  const data=await res.json();
+  if(!active())return;
+  if(id){
+   if(!data.report?.content)throw Error();
+   grBox.close();openReport('colored','Analiz Raporu · '+data.report.title,data.report.content);grCount(id);return;
+  }
+  if(!Array.isArray(data.games))throw Error();
+  grList.querySelector('[data-more]')?.remove();
+  grMsg.textContent=data.games.length||before?'':grUnread?'Okunmamış rapor yok.':'Henüz gönderilmiş oyun yok.';
+  for(const g of data.games){
+   const b=document.createElement('button');b.type='button';b.disabled=!g.sent;
+   b.style.cssText='display:block;width:100%;margin:8px 0;text-align:left;white-space:normal;overflow-wrap:anywhere;height:auto;padding:12px';
+   b.textContent=g.title+' · '+new Date(g.created).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul'})+' · '+(g.sent?(g.seen?'Analiz Raporunu Aç':'Yeni · Analiz Raporunu Aç'):'Analiz bekleniyor');
+   b.onclick=()=>grLoad(0,g.seq);grList.append(b);
+  }
+  if(data.next){const more=document.createElement('button');more.type='button';more.dataset.more='1';more.textContent='Önceki oyunlar';more.onclick=()=>grLoad(data.next);grList.append(more)}
+ }catch{if(active())grMsg.textContent='Rapor alınamadı. Misafir oturumunu kontrol edip yeniden dene.'}
+}
+grBtn.onclick=()=>grShow();
+grBox.querySelectorAll('button')[0].onclick=()=>grLoad();
+grBox.querySelectorAll('button')[1].onclick=()=>grBox.close();
+
 const historyList = el('studentHistoryList');
 const historyStatus = el('studentHistoryStatus');
 const historyMore = el('studentHistoryMore');
@@ -799,12 +856,12 @@ function showActivity(view, opener) {
   else void loadLocalReports();
 }
 historyButton.onclick = () => showActivity('games',historyButton);
-noticeBell.onclick = () => showActivity('notices',noticeBell);
+noticeBell.onclick = () => guestKey?grShow(!noticeCount.hidden):showActivity('notices',noticeBell);
 for (const tab of tabs) tab.onclick = () => showActivity(tab.dataset.activity);
 el('studentActivityClose').onclick = () => closeActivity(true);
 historyMore.onclick = () => loadGameHistory(true);
 let reportRequest = 0;
-function clearLocalReports() {
+function clearLocalReports() {grClear();
   studentGameSummaries.clear();
   reportRequest++;
   noticeRevision++;
@@ -914,7 +971,7 @@ window.int26login=async function(){const username=el('int26user').value.trim(),p
  if(loginId!==reportRequest||!profile.name||!profile.id)return;
  guestKey=String(profile.id);token=d.access_token;window.int26isLoggedIn=()=>Boolean(token);
  verifiedStudentName=profile.name;el('student').value=profile.name;el('student').readOnly=true;
- historyButton.hidden=true;status('Misafir girişi başarılı. Oyunlarını antrenöre gönderebilirsin.');return}if(!r.ok||!d.access_token||d.role!=='student'){status('Giriş başarısız. HTTP '+r.status+' — '+(d.error||'Beklenmeyen yanıt'));return}token=d.access_token;archiveUser=username;historyButton.hidden=false;startNoticeBell();window.int26isLoggedIn=()=>Boolean(token);const fullName=[d.full_name,d.student_name,d.student?.full_name].find(x=>typeof x==='string'&&x.trim().split(/\s+/).length>=2);verifiedStudentName=fullName?fullName.trim():'';if(verifiedStudentName){el('student').value=verifiedStudentName;el('student').readOnly=true;status('Giriş başarılı: '+verifiedStudentName)}else{el('student').readOnly=false;status('Giriş başarılı, ancak sunucu öğrenci ad soyadını döndürmedi. Otomatik kimlik için API güncellenmeli.')}}catch(e){status('Bağlantı engellendi veya başarısız: '+e.message+' (API CORS ayarı kontrol edilmeli).')}finally{el('int26pass').value=''}};window.int26logout=function(){token=null;clearLocalReports();window.int26isLoggedIn=()=>false;verifiedStudentName='';el('student').readOnly=false;el('int26pass').value='';status('Test oturumu bu sayfadan kapatıldı.');};let sending=false;window.int26send=async function(options){if(sending){status('Oyun gönderimi devam ediyor.');return}if(!token){status('Önce öğrenci hesabıyla giriş yapın.');return}const name=el('student')?.value.trim();if(!verifiedStudentName){status('Öğrenci adı sunucu tarafından doğrulanamadı. Kimlik bilgisi tamamlanmadan gönderim kapalı.');return}if(name!==verifiedStudentName){el('student').value=verifiedStudentName;status('Öğrenci adı doğrulanmış hesapla eşitlendi.');}let computerPgn=typeof options?.computerPgn==='string'?options.computerPgn:'';
+ historyButton.hidden=true;status('Misafir girişi başarılı. Oyunlarını antrenöre gönderebilirsin.');grStart();return}if(!r.ok||!d.access_token||d.role!=='student'){status('Giriş başarısız. HTTP '+r.status+' — '+(d.error||'Beklenmeyen yanıt'));return}token=d.access_token;archiveUser=username;historyButton.hidden=false;startNoticeBell();window.int26isLoggedIn=()=>Boolean(token);const fullName=[d.full_name,d.student_name,d.student?.full_name].find(x=>typeof x==='string'&&x.trim().split(/\s+/).length>=2);verifiedStudentName=fullName?fullName.trim():'';if(verifiedStudentName){el('student').value=verifiedStudentName;el('student').readOnly=true;status('Giriş başarılı: '+verifiedStudentName)}else{el('student').readOnly=false;status('Giriş başarılı, ancak sunucu öğrenci ad soyadını döndürmedi. Otomatik kimlik için API güncellenmeli.')}}catch(e){status('Bağlantı engellendi veya başarısız: '+e.message+' (API CORS ayarı kontrol edilmeli).')}finally{el('int26pass').value=''}};window.int26logout=function(){token=null;clearLocalReports();window.int26isLoggedIn=()=>false;verifiedStudentName='';el('student').readOnly=false;el('int26pass').value='';status('Test oturumu bu sayfadan kapatıldı.');};let sending=false;window.int26send=async function(options){if(sending){status('Oyun gönderimi devam ediyor.');return}if(!token){status('Önce öğrenci hesabıyla giriş yapın.');return}const name=el('student')?.value.trim();if(!verifiedStudentName){status('Öğrenci adı sunucu tarafından doğrulanamadı. Kimlik bilgisi tamamlanmadan gönderim kapalı.');return}if(name!==verifiedStudentName){el('student').value=verifiedStudentName;status('Öğrenci adı doğrulanmış hesapla eşitlendi.');}let computerPgn=typeof options?.computerPgn==='string'?options.computerPgn:'';
 let computerTitle='';
 if(computerPgn){
  const tags=studentPgnTags(computerPgn);

@@ -1,3 +1,4 @@
+/* V4_LOGIN_LOCK_1 */
 const openingFen = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 
 const skills = [0, 4, 9, 15, 18, 20];
@@ -475,6 +476,7 @@ function startEngine() {
  worker.postMessage('uci');
 }
 function startMatch(config, saved) {
+ if(!window.v4CanPlay?.())return;
  if(pending)return;
  if(owner!==ownerKey()){status.textContent='Hesap değişti. Maç ekranını yeniden aç.';return}
  if(!saved&&(matchActive()||readGame())&&!confirm('Yarım kalan maçın yerine yeni maç başlatılsın mı?'))return;
@@ -728,4 +730,4 @@ element('analyse').onclick=()=>{
  w.postMessage('uci');
 };
 renderMatch();
-window.resumeSavedMatch=()=>{if(owner&&owner===ownerKey()&&!game&&readGame())element("resumeMatch").click()};
+window.resumeSavedMatch=()=>{if(window.v4CanPlay?.()&&owner&&owner===ownerKey()&&!game&&readGame())element("resumeMatch").click()};

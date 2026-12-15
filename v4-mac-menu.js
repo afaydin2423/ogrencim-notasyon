@@ -1,3 +1,4 @@
+/* V4_LOGIN_LOCK_1 */
 (()=>{
  const menu = document.getElementById('studentHistoryButton');
  if (!menu) return;
@@ -108,14 +109,14 @@
  }
  let lastAccount;
  window.addEventListener('v4-reopen-match',()=>{if(!account())return;frame.addEventListener('load',()=>{if(account()===lastAccount&&dialog.open)frame.contentWindow.resumeSavedMatch?.()},{once:true});button.click()});
- button.onclick=()=>{
+ button.onclick=()=>{if(!window.v4GateOpen?.()||!account())return;
   const current=account();
   if(lastAccount!==current&&frame.hasAttribute('src')){
    const clean=frame.cloneNode(false);
    clean.removeAttribute('src');frame.replaceWith(clean);frame=clean;
   }
   lastAccount=current;
-  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=19';
+  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=20';
   if(!dialog.open)dialog.showModal();
   fitMatch();requestAnimationFrame(fitMatch);
  };

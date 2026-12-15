@@ -9,15 +9,17 @@ let positions = [parseFen(openingFen)];
 function ownerKey(){
  try{
   if(parent===window||!parent.int26isLoggedIn?.())return '';
+  if(parent.v4GuestKey?.())return 'guest:'+encodeURIComponent(parent.v4GuestKey());
   const u=parent.document.getElementById('int26user')?.value.trim();
   return u?encodeURIComponent(u):'';
  }catch{return ''}
 }
 const owner=ownerKey();
+const central=owner&&!owner.startsWith('guest:');
 const prefix='v4.chess.2.'+(owner?'student:'+owner:'guest')+'.';
 const gameKey=prefix+'active';
 const archivePrefix=prefix+'done.';
-const store=()=>owner?localStorage:sessionStorage;
+const store=()=>central?localStorage:sessionStorage;
 const idForGame=()=>crypto.randomUUID?.()||Date.now()+'-'+Math.random().toString(36).slice(2);
 let pending=null, audio, sound=true;
 try{sound=localStorage.getItem('v4.chess.audio')!=='off'}catch{}
@@ -71,8 +73,8 @@ element('audioSwitch').onclick=()=>{
  try{localStorage.setItem('v4.chess.audio',sound?'on':'off')}catch{}
 };
 soundLabel();
-const scopeText=owner?'Giriş yaptığın hesapla eşitlenir.':'Misafir maçları yalnızca bu sekmede saklanır.';
-element('saveNotice').textContent=owner?'':scopeText;
+const scopeText=central?'Giriş yaptığın hesapla eşitlenir.':'Misafir maçları yalnızca bu sekmede saklanır.';
+element('saveNotice').textContent=central?'':scopeText;
 function warnSave(){element('saveNotice').textContent='Kayıt yapılamadı. Maç bitince PGN indir.'}
 function outcomeName(g){
  return g.result==='1/2-1/2'?'Berabere':(g.result==='1-0')===(g.student==='w')?'Kazandın!':'Kaybettin';
@@ -91,7 +93,7 @@ function analysisEligible(g){
  return Boolean(g?.result && g.moves.length && Number(g.minutes)>=10);
 }
 function showResult(saved){
- element("prize").textContent=owner?"Puan hesaplanıyor…":earned(game,[...localMatches(),game]);
+ element("prize").textContent=central?"Puan hesaplanıyor…":earned(game,[...localMatches(),game]);
  element('resultTitle').textContent=outcomeName(game);
  element('reason').textContent=game.reason+' · '+game.result;
  element('resultMeta').textContent=meta(game);
@@ -141,7 +143,7 @@ function localMatches(){
  return games;
 }
 async function pushFinished(g,notify=false){
- if(!owner||owner!==ownerKey())return;
+ if(!central||owner!==ownerKey())return;
  const info=element('cloudInfo');
  const tell=t=>{if(game===g&&owner===ownerKey())info.textContent=t};
  tell('Merkezi arşive kaydediliyor…');
@@ -159,8 +161,8 @@ async function loadArchive(){
  const local=localMatches();
  renderArchive(local);
  if(!dialog.open)dialog.showModal();
- element('retryArchive').hidden=!owner;
- if(!owner)return;
+ element('retryArchive').hidden=!central;
+ if(!central)return;
  info.textContent='Merkezi arşiv güncelleniyor…';
  const map=new Map(local.map(g=>[g.id,g])),remote=new Map();
  try{
@@ -519,7 +521,7 @@ element('downloadGame').onclick=()=>{
 };
 element('sendComputerGame').onclick=()=>{
  if (!analysisEligible(game) || window.parent===window||pending||game.sent)return;
- if(!owner||ownerKey()!==owner){status.textContent='Maçtan önce öğrenci girişi gerekli. Bu maçı PGN olarak indirebilirsin.';return}
+ if(!owner||ownerKey()!==owner){status.textContent='Maçtan önce öğrenci veya misafir girişi gerekli. Bu maçı PGN olarak indirebilirsin.';return}
  if(readFinished(game.id)?.sent){game.sent=true;refreshSend();return}
  pending=game;refreshSend();status.textContent='Gönderiliyor…';
  element('sendComputerGame').disabled=true;

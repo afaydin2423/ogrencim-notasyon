@@ -53,7 +53,7 @@
   row.append(close,fit);dialog.append(row,frame);
  }else dialog.append(close,frame);
  document.body.append(dialog);
- const account=()=>window.int26isLoggedIn?.()?document.getElementById('int26user')?.value.trim()||'':'';
+ const account=()=>window.int26isLoggedIn?.()?window.v4GuestKey?.()?'guest:'+window.v4GuestKey():document.getElementById('int26user')?.value.trim()||'':'';
  function fitMatch(){
   if(!dialog.open)return;
   const v=window.visualViewport;
@@ -114,7 +114,7 @@
    clean.removeAttribute('src');frame.replaceWith(clean);frame=clean;
   }
   lastAccount=current;
-  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=17';
+  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=18';
   if(!dialog.open)dialog.showModal();
   fitMatch();requestAnimationFrame(fitMatch);
  };

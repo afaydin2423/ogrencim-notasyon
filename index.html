@@ -963,7 +963,61 @@ async function loadLocalReports() {
   }
 }
 
-window.int26login=async function(){const username=el('int26user').value.trim(),password=el('int26pass').value;if(!username||!password){status('Kullanıcı adı ve şifre gerekli.');return}token=null;clearLocalReports();guestKey='';archiveUser='';const loginId=reportRequest;verifiedStudentName='';try{status('Giriş deneniyor...');const r=await fetch(BASE+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account_type:'student',username,password})});const d=await r.json();if(loginId!==reportRequest)return;if(r.ok&&d.access_token&&d.role==='guest'){
+/*V4_RESUME_1*/
+const v4key='v4.tab.auth.1',v4draft=v4key+'.draft';
+function drop4(){try{sessionStorage.removeItem(v4key);sessionStorage.removeItem(v4draft)}catch{}}
+function remember4(username){
+ try{sessionStorage.setItem(v4key,JSON.stringify({username,token,guestKey,name:verifiedStudentName}))}catch{}
+}
+const draftFields=['gameTitle','round','studentColor','white','black','result','teacherNote','pgnText'];
+function save4(){
+ if(!token)return;
+ try{
+  if(JSON.parse(sessionStorage.getItem(v4key))?.token!==token)return;
+  const fields=Object.fromEntries(draftFields.map(id=>[id,el(id)?.value||'']));
+  const match=!!el('v4ComputerMatch')?.open;
+  sessionStorage.setItem(v4draft,JSON.stringify({fields,match,states,history,index,flipped,startFEN}));
+ }catch{}
+}
+async function resume4(){
+ if(token)return;
+ let a,d;
+ try{a=JSON.parse(sessionStorage.getItem(v4key));d=JSON.parse(sessionStorage.getItem(v4draft))}catch{return}
+ if(!a?.token||!a.username)return;
+ const rev=reportRequest;
+ const current=()=>rev===reportRequest&&sessionStorage.getItem(v4key)===JSON.stringify(a);
+ const say=t=>{status(t);window.studentQuickStatus?.(t)};
+ try{
+  const r=await fetch(a.guestKey?guestEndpoint:BASE+'/api/v1/student/notifications',{headers:{Authorization:'Bearer '+a.token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!current())return;
+  if([401,403].includes(r.status)){drop4();say('Oturum sona erdi. Yeniden giriş yap.');return}
+  if(!r.ok)throw Error();
+  const profile=await r.json();
+  if(!current())return;
+  if(a.guestKey?String(profile.id)!==a.guestKey||!profile.name:!Array.isArray(profile.notifications))throw Error();
+  guestKey=a.guestKey||'';archiveUser=guestKey?'':a.username;
+  token=a.token;verifiedStudentName=guestKey?profile.name:a.name;
+  window.int26isLoggedIn=()=>Boolean(token);
+  el('studentQuickUser').value=el('int26user').value=a.username;
+  el('student').value=verifiedStudentName;el('student').readOnly=!!verifiedStudentName;
+  historyButton.hidden=!!guestKey;
+  if(guestKey)grStart();else{startNoticeBell();showNoticeCount(profile.notifications)}
+  say('Oturum devam ediyor · '+(verifiedStudentName||a.username));
+ }catch{if(current())say('Oturum kontrol edilemedi. Bağlantıyı kontrol edip sayfayı yenile.');return}
+ if(!d)return;
+ try{
+  if(Array.isArray(d.states)&&d.states.length===d.history.length+1&&d.index>=0&&d.index<d.states.length){
+   states=d.states;history=d.history;index=d.index;flipped=d.flipped;startFEN=d.startFEN;selected=null;render();
+   for(const id of draftFields)if(el(id))el(id).value=d.fields[id]||'';
+  }
+ }catch{say('Oturum açık. Tahta geri yüklenemedi.')}
+ if(d.match)window.dispatchEvent(new Event('v4-reopen-match'));
+}
+window.addEventListener('pageshow',resume4);
+window.addEventListener('pagehide',save4);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)save4()});
+
+window.int26login=async function(){const username=el('int26user').value.trim(),password=el('int26pass').value;if(!username||!password){status('Kullanıcı adı ve şifre gerekli.');return}drop4();token=null;clearLocalReports();guestKey='';archiveUser='';const loginId=reportRequest;verifiedStudentName='';try{status('Giriş deneniyor...');const r=await fetch(BASE+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account_type:'student',username,password})});const d=await r.json();if(loginId!==reportRequest)return;if(r.ok&&d.access_token&&d.role==='guest'){
  const response=await fetch(guestEndpoint,{headers:{Authorization:'Bearer '+d.access_token},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
  if(loginId!==reportRequest)return;
  if(!response.ok){status('Misafir hesabı doğrulanamadı. Yeniden giriş yap.');return}
@@ -971,7 +1025,7 @@ window.int26login=async function(){const username=el('int26user').value.trim(),p
  if(loginId!==reportRequest||!profile.name||!profile.id)return;
  guestKey=String(profile.id);token=d.access_token;window.int26isLoggedIn=()=>Boolean(token);
  verifiedStudentName=profile.name;el('student').value=profile.name;el('student').readOnly=true;
- historyButton.hidden=true;status('Misafir girişi başarılı. Oyunlarını antrenöre gönderebilirsin.');grStart();return}if(!r.ok||!d.access_token||d.role!=='student'){status('Giriş başarısız. HTTP '+r.status+' — '+(d.error||'Beklenmeyen yanıt'));return}token=d.access_token;archiveUser=username;historyButton.hidden=false;startNoticeBell();window.int26isLoggedIn=()=>Boolean(token);const fullName=[d.full_name,d.student_name,d.student?.full_name].find(x=>typeof x==='string'&&x.trim().split(/\s+/).length>=2);verifiedStudentName=fullName?fullName.trim():'';if(verifiedStudentName){el('student').value=verifiedStudentName;el('student').readOnly=true;status('Giriş başarılı: '+verifiedStudentName)}else{el('student').readOnly=false;status('Giriş başarılı, ancak sunucu öğrenci ad soyadını döndürmedi. Otomatik kimlik için API güncellenmeli.')}}catch(e){status('Bağlantı engellendi veya başarısız: '+e.message+' (API CORS ayarı kontrol edilmeli).')}finally{el('int26pass').value=''}};window.int26logout=function(){token=null;clearLocalReports();window.int26isLoggedIn=()=>false;verifiedStudentName='';el('student').readOnly=false;el('int26pass').value='';status('Test oturumu bu sayfadan kapatıldı.');};let sending=false;window.int26send=async function(options){if(sending){status('Oyun gönderimi devam ediyor.');return}if(!token){status('Önce öğrenci hesabıyla giriş yapın.');return}const name=el('student')?.value.trim();if(!verifiedStudentName){status('Öğrenci adı sunucu tarafından doğrulanamadı. Kimlik bilgisi tamamlanmadan gönderim kapalı.');return}if(name!==verifiedStudentName){el('student').value=verifiedStudentName;status('Öğrenci adı doğrulanmış hesapla eşitlendi.');}let computerPgn=typeof options?.computerPgn==='string'?options.computerPgn:'';
+ historyButton.hidden=true;status('Misafir girişi başarılı. Oyunlarını antrenöre gönderebilirsin.');grStart();return}if(!r.ok||!d.access_token||d.role!=='student'){status('Giriş başarısız. HTTP '+r.status+' — '+(d.error||'Beklenmeyen yanıt'));return}token=d.access_token;archiveUser=username;historyButton.hidden=false;startNoticeBell();window.int26isLoggedIn=()=>Boolean(token);const fullName=[d.full_name,d.student_name,d.student?.full_name].find(x=>typeof x==='string'&&x.trim().split(/\s+/).length>=2);verifiedStudentName=fullName?fullName.trim():'';if(verifiedStudentName){el('student').value=verifiedStudentName;el('student').readOnly=true;status('Giriş başarılı: '+verifiedStudentName)}else{el('student').readOnly=false;status('Giriş başarılı, ancak sunucu öğrenci ad soyadını döndürmedi. Otomatik kimlik için API güncellenmeli.')}}catch(e){status('Bağlantı engellendi veya başarısız: '+e.message+' (API CORS ayarı kontrol edilmeli).')}finally{if(token&&loginId===reportRequest)remember4(username);el('int26pass').value=''}};window.int26logout=function(){drop4();guestKey='';archiveUser='';el('studentQuickUser').value=el('int26user').value=el('studentQuickPass').value='';token=null;location.reload();clearLocalReports();window.int26isLoggedIn=()=>false;verifiedStudentName='';el('student').readOnly=false;el('int26pass').value='';status('Test oturumu bu sayfadan kapatıldı.');};let sending=false;window.int26send=async function(options){if(sending){status('Oyun gönderimi devam ediyor.');return}if(!token){status('Önce öğrenci hesabıyla giriş yapın.');return}const name=el('student')?.value.trim();if(!verifiedStudentName){status('Öğrenci adı sunucu tarafından doğrulanamadı. Kimlik bilgisi tamamlanmadan gönderim kapalı.');return}if(name!==verifiedStudentName){el('student').value=verifiedStudentName;status('Öğrenci adı doğrulanmış hesapla eşitlendi.');}let computerPgn=typeof options?.computerPgn==='string'?options.computerPgn:'';
 let computerTitle='';
 if(computerPgn){
  const tags=studentPgnTags(computerPgn);
@@ -1030,5 +1084,5 @@ body>.final-head{position:relative;z-index:2;width:100%;margin:0;order:0}
   const originalLogout=window.int26logout;
   if(typeof originalLogout==='function')window.int26logout=function(){originalLogout();studentQuickStatus('Oturum kapatıldı.');};
 })();
-</script><script src="./v4-mac-menu.js?v=18" defer></script>
+</script><script src="./v4-mac-menu.js?v=19" defer></script>
 </body></html>

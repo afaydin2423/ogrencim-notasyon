@@ -728,3 +728,4 @@ element('analyse').onclick=()=>{
  w.postMessage('uci');
 };
 renderMatch();
+window.resumeSavedMatch=()=>{if(owner&&owner===ownerKey()&&!game&&readGame())element("resumeMatch").click()};

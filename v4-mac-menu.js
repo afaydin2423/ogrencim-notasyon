@@ -107,6 +107,7 @@
   if(window.ResizeObserver)new ResizeObserver(fitMatch).observe(dialog);
  }
  let lastAccount;
+ window.addEventListener('v4-reopen-match',()=>{if(!account())return;frame.addEventListener('load',()=>{if(account()===lastAccount&&dialog.open)frame.contentWindow.resumeSavedMatch?.()},{once:true});button.click()});
  button.onclick=()=>{
   const current=account();
   if(lastAccount!==current&&frame.hasAttribute('src')){
@@ -114,7 +115,7 @@
    clean.removeAttribute('src');frame.replaceWith(clean);frame=clean;
   }
   lastAccount=current;
-  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=18';
+  if(!frame.hasAttribute('src'))frame.src='./bilgisayara-karsi/?v=19';
   if(!dialog.open)dialog.showModal();
   fitMatch();requestAnimationFrame(fitMatch);
  };

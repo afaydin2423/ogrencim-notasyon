@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="tr"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>V4 · Bilgisayara Karşı Oyna</title>
 <style>
+#stats,#feedback:not(:empty){padding:10px;background:#edf6ef;border-radius:10px;line-height:1.5}#stats b,#stats span{display:block}#stats span,#prize{color:#77520a;font-weight:700}#feedback button,#analyse{width:100%;white-space:normal;margin-top:5px;font-size:14px}
 *{box-sizing:border-box}body{margin:0;background:#eef3ef;color:#173730;font:16px system-ui}header{background:#fff;border-bottom:1px solid #d7e4dd;padding:18px 5vw;font-weight:750}main{max-width:1060px;margin:auto;padding:26px 18px}h1{font-size:clamp(25px,5vw,36px);margin:0 0 20px}h2{font-size:19px;margin:0 0 12px}.layout{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;width:min(100%,560px);margin-inline:auto}.layout>.panel{min-width:0}main>h1{text-align:center}.panel{background:white;border:1px solid #d7e4dd;border-radius:16px;padding:18px}.board{display:grid;grid-template:repeat(8,minmax(0,1fr))/repeat(8,minmax(0,1fr));width:100%;aspect-ratio:1;margin-inline:auto;border-radius:8px;overflow:hidden}.sq{display:grid;place-items:center;position:relative;background:#e5ebdb;font-size:clamp(21px,5vw,46px);line-height:1;color:#172a24;font-family:Georgia,serif}.dark{background:#7f9f8d}.file,.rank{position:absolute;font:600 10px system-ui;color:#173730}.file{bottom:2px;right:4px}.rank{left:3px;top:2px}fieldset{padding:0;border:0;margin:0 0 18px}legend{font-weight:700;margin-bottom:8px}label{cursor:pointer;display:flex;align-items:center;gap:10px;padding:9px;margin-bottom:4px;border:1px solid #d7e4dd;border-radius:8px}label:has(:checked){background:#e6f2eb;border-color:#3b795e}input{accent-color:#246449}.colors{display:flex;flex-wrap:wrap;gap:5px}.colors label{gap:5px}button{font:inherit;font-weight:700;width:100%;border:0;border-radius:9px;padding:11px;background:#246449;color:white;cursor:pointer}button:disabled{background:#e7eee9;color:#52665c;cursor:default;margin-top:8px}p{margin:10px 0 0;color:#455e53;font-size:14px}#status{min-height:2.8em}.bar{display:flex;justify-content:space-between;gap:8px;margin-bottom:12px;font-weight:650}.muted{color:#52665c;font-size:13px}@media(max-width:700px){main{padding:16px 10px}.layout{grid-template-columns:1fr}.panel{padding:13px}.sq{font-size:clamp(25px,8vw,46px)}}
  .levels,.tempos,.custom-tempo{display:grid;gap:6px}.levels{grid-template-columns:repeat(5,minmax(0,1fr))}.tempos{grid-template-columns:repeat(4,minmax(0,1fr))}.levels label,.tempos label{justify-content:center;position:relative;min-height:42px;padding:4px;font-weight:700;white-space:nowrap}.levels label{background:var(--level)}.levels input,.tempos input{position:absolute;opacity:0;width:1px;height:1px}.levels label:has(:checked),.tempos label:has(:checked){outline:2px solid #246449;outline-offset:-2px}.levels label:has(:focus-visible),.tempos label:has(:focus-visible){outline:3px solid #153c2e}.custom-tempo{grid-template-columns:1fr 1fr;margin-top:6px}.custom-tempo[hidden]{display:none}.custom-tempo label{min-width:0;display:grid;font-size:13px}.custom-tempo input{width:100%;font:inherit;padding:6px;border:1px solid #839c90;border-radius:5px}.clock{font-variant-numeric:tabular-nums;font-weight:750;background:#e6f2eb;border-radius:7px;padding:3px 9px}.piece{width:90%;height:90%;display:block}.top-menu{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.top-menu span{width:auto;background:#e6f2eb;color:#173730}.top-menu span[aria-current="page"]{background:#246449;color:white}main[hidden]{display:none}#tempoEdit summary{cursor:pointer;font-size:14px;color:#246449}#saveTempo{margin-top:4px}.match-actions{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:8px}.match-actions button{font-size:14px;background:#e6f2eb;color:#173730}.match-actions button[hidden]{display:none}.board button.sq{appearance:none;border:0;border-radius:0;padding:0;margin:0;min-width:0;min-height:0;width:100%;height:100%;overflow:hidden;font-weight:400;cursor:pointer}.sq.pick{outline:3px solid #246449;outline-offset:-3px}#moves{overflow-wrap:anywhere}header{display:flex;justify-content:space-between;align-items:center;padding:5px 2vw;font-size:14px;height:44px}
 .top-menu{margin:0;gap:5px;flex-wrap:nowrap}.top-menu span{font-size:13px;padding:7px 11px;white-space:nowrap}
@@ -153,7 +154,7 @@ form:has(#resign:not([hidden])) #resign{grid-column:1/-1}
 <button type="button" id="historyBtn">Maçlarım</button>
 </div>
 <p id="saveNotice" role="status"></p>
-<div id="summaryBox" hidden><strong id="summaryText"></strong><p id="sentLabel"></p></div>
+<div id="summaryBox" hidden><strong id="summaryText"></strong><p id="sentLabel"></p><button type="button" id="analyse">Maçı değerlendir</button><div id="feedback" aria-live="polite"></div></div>
 <h2>Maç ayarları</h2><p class="nextGame">Yeni seçimler bir sonraki maç için geçerlidir.</p><fieldset><legend>Zorluk seviyesi</legend><div class="levels"><label style="--level:#cce8d7"><input type="radio" name="level" value="1" aria-label="Seviye 1" ><span>1</span></label><label style="--level:#dce9b9"><input type="radio" name="level" value="2" aria-label="Seviye 2" ><span>2</span></label><label style="--level:#f6e5a8"><input type="radio" name="level" value="3" aria-label="Seviye 3" checked><span>3</span></label><label style="--level:#f6d2ab"><input type="radio" name="level" value="4" aria-label="Seviye 4" ><span>4</span></label><label style="--level:#f3c3c3"><input type="radio" name="level" value="5" aria-label="Seviye 5" ><span>5</span></label></div></fieldset>
 <fieldset><legend>Maç süresi</legend><div class="tempos">
 <label><input type="radio" name="tempo" value="0" checked><span>10+5</span></label>
@@ -184,12 +185,12 @@ form:has(#resign:not([hidden])) #resign{grid-column:1/-1}
 <li>Seviye, süre ve renk seç. 10+5, her oyuncuya 10 dakika ve her hamleden sonra 5 saniye verir.</li>
 <li>Maçı Başlat’a bas. Taşını tutup hedef kareye sürükle veya önce taşına, sonra hedef kareye dokun. Sarı kareler son hamleyi gösterir.</li>
 <li>Maç bitince hamleleri inceleyebilir, PGN indirebilir veya Antrenöre Gönder’e basabilirsin.</li></ol>
-<p>Maçlarım bu tarayıcı ve siteye özeldir. Misafir maçları sekme kapanınca silinir.</p>
+<p>Son 10 saniyende ses açıksa uyarı duyarsın. Yeniden açınca Maça Devam Et ile son kayda dönebilirsin. Biten maçta Tahtaya dön → Maçı değerlendir ile kritik hamleleri incele. Yalnızca gönderdiğin maçlar antrenörüne ulaşır.</p><p>Maçlarım bu tarayıcı ve siteye özeldir. Misafir maçları sekme kapanınca silinir.</p>
 <button type="button" data-dismiss>Tamam</button></dialog>
 <dialog id="archive" aria-labelledby="archiveTitle"><h2 id="archiveTitle">Maçlarım</h2>
-<p id="archiveInfo"></p><div id="records"></div><button type="button" data-dismiss>Kapat</button></dialog>
+<div id="stats"></div><p id="archiveInfo"></p><div id="records"></div><button type="button" data-dismiss>Kapat</button></dialog>
 <dialog id="outcome" aria-labelledby="resultTitle"><small>MAÇ SONUCU</small>
-<h2 id="resultTitle"></h2><p id="reason"></p><p id="resultMeta"></p><p id="savedInfo"></p>
+<h2 id="resultTitle"></h2><p id="reason"></p><p id="resultMeta"></p><p id="prize"></p><p id="savedInfo"></p>
 <button type="button" id="sendNow">Antrenöre Gönder</button>
 <button type="button" id="pgnNow">PGN İndir</button>
 <button type="button" data-dismiss>Tahtaya dön</button></dialog>
@@ -251,4 +252,4 @@ document.querySelector('#saveTempo').addEventListener('click',()=>{
  }
 });
 syncTempo();
-</script><script src="rules.js"></script><script src="match.js?v=7"></script></html>
+</script><script src="rules.js"></script><script src="match.js?v=8"></script></html>

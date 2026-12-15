@@ -32,6 +32,7 @@ let media,serial=0,activeClip=clip;
 function enableAudio(){
  if(!sound)return;
  try{
+  audio??=new (window.AudioContext||window.webkitAudioContext)();if(audio.state!=="running")audio.resume().catch(()=>{});
   if(!media){media=new Audio();media.preload='auto';media.src=clip;}
  }catch{}
 }
@@ -87,6 +88,7 @@ function persist(g){
  }catch{warnSave();return false}
 }
 function showResult(saved){
+ element("prize").textContent=saved?badgesFor(game):"";
  element('resultTitle').textContent=outcomeName(game);
  element('reason').textContent=game.reason+' · '+game.result;
  element('resultMeta').textContent=meta(game);
@@ -136,6 +138,7 @@ element('historyBtn').onclick=()=>{
   }
  }catch{warnSave()}
  element('archiveInfo').textContent=(games.length?'İncelemek için bir maç seç. ':'Henüz bitmiş maçın yok. ')+scopeText;
+ showStats(games);
  for(const g of games.sort((a,b)=>b.ended-a.ended)){
   const btn=document.createElement('button'),info=document.createElement('span');
   btn.type='button';btn.textContent=outcomeName(g)+' · '+g.result;
@@ -267,6 +270,7 @@ function renderBoard() {
  }
 }
 function renderMatch() {
+ if(reviewGame!==game) resetReview();
  renderBoard();
  renderClocks();
  const active = matchActive();
@@ -352,6 +356,7 @@ function playMove(move,promo='q') {
 function tick() {
  if (!matchActive()||turnStarted===undefined) return;
  const turn = positions.at(-1).turn;
+ clockAlert(turn);
  if (!remaining(turn)) finish(turn==='w'?'0-1':'1-0',turn===game.student?'Süren doldu.':'Bilgisayarın süresi doldu.');
  else renderClocks();
 }
@@ -474,4 +479,105 @@ window.addEventListener('storage',e=>{
  if(game?.result&&e.key===archivePrefix+game.id&&readFinished(game.id)?.sent){game.sent=true;refreshSend()}
 });
 setInterval(tick,100);
+
+function achievements(list){
+ const wins=list.filter(g=>outcomeName(g)==='Kazandın!');
+ return [list.length&&'İlk maç',wins.length&&'İlk zafer',list.length>=10&&'10 maç',
+ new Set(wins.map(g=>g.student)).size===2&&'İki renkte zafer',wins.some(g=>g.level===5)&&'Seviye 5 zaferi'].filter(Boolean);
+}
+function badgesFor(g){
+ try{
+  const others=[],db=store();
+  for(let i=0;i<db.length;i++){
+   const k=db.key(i);
+   if(k.startsWith(archivePrefix)&&k!==archivePrefix+g.id)others.push(JSON.parse(db.getItem(k)));
+  }
+  const old=achievements(others),fresh=achievements([...others,g]).filter(x=>!old.includes(x));
+  return fresh.length?'🏅 Yeni rozet · '+fresh.join(' · '):'';
+ }catch{return ''}
+}
+function showStats(list){
+ const box=element('stats');box.replaceChildren();
+ if(!list.length)return;
+ const row=(tag,t)=>{const e=document.createElement(tag);e.textContent=t;box.append(e)};
+ row('b',list.length+' maç · '+list.filter(g=>g.sent).length+' gönderildi');
+ for(const [i,name] of ['Galibiyet','Beraberlik','Mağlubiyet'].entries()){
+  const n=list.filter(g=>outcomeName(g)===['Kazandın!','Berabere','Kaybettin'][i]).length;
+  row('div',name+' '+n+' · %'+(100*n/list.length).toLocaleString('tr-TR',{maximumFractionDigits:1}));
+ }
+ row('span','🏅 '+achievements(list).join(' · '));
+}
+let lastAlert='',lastSave=0;
+function clockAlert(turn){
+ const now=performance.now();
+ if(now-lastSave>=2000){lastSave=now;saveGame()}
+ const s=Math.ceil(remaining(turn)/1000),key=game.id+'-'+game.moves.length+'-'+s;
+ if(turn!==game.student||!sound||s<1||s>10||key===lastAlert||!audio)return;
+ lastAlert=key;
+ try{
+  const osc=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime;
+  osc.frequency.value=s<=3?880:660;
+  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.06,t+.008);
+  gain.gain.exponentialRampToValueAtTime(.0001,t+.11);
+  osc.connect(gain).connect(audio.destination);osc.start(t);osc.stop(t+.12);
+ }catch{}
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden)saveGame()});
+let reviewGame,analysisWorker,watch;
+function resetReview(){
+ analysisWorker?.terminate();analysisWorker=null;clearTimeout(watch);reviewGame=game;
+ element('feedback').replaceChildren();element('analyse').disabled=false;
+ element('analyse').hidden=!game?.moves.some((m,i)=>positions[i].turn===game.student);
+}
+element('analyse').onclick=()=>{
+ resetReview();
+ const out=element('feedback'),btn=element('analyse'),errors=[];
+ const queue=game.moves.map((m,i)=>i).filter(i=>positions[i].turn===game.student);
+ const total=queue.length;
+ let i,before,score,w;
+ function fail(){if(analysisWorker!==w)return;resetReview();out.textContent='Analiz açılamadı. Tekrar dene.'}
+ function scan(n){
+  clearTimeout(watch);watch=setTimeout(fail,15000);score=null;
+  w.postMessage('position fen '+fen(positions[n]));w.postMessage('go depth 10');
+ }
+ function advance(){
+  if(queue.length){
+   i=queue.shift();before=null;out.textContent='İnceleniyor… '+(total-queue.length)+' / '+total;scan(i);return;
+  }
+  resetReview();
+  out.textContent=errors.length?'Kritik hamleler · Hamleden önceki konumu görmek için seç.':'Kısa analizde büyük bir kayıp bulunmadı.';
+  for(const e of errors.sort((a,b)=>b.loss-a.loss).slice(0,3)){
+   const b=document.createElement('button');b.type='button';
+   b.textContent=(1+Math.floor(e.i/2))+(game.student==='w'?'. ':'… ')+game.moves[e.i].san+' · '+e.tip+' · '+e.best+' dene';
+   b.onclick=()=>{reviewPly=e.i;renderMatch();board.scrollIntoView({block:'nearest'})};out.append(b);
+  }
+ }
+ try{w=analysisWorker=new Worker('engine/stockfish-19-lite-single.js')}
+ catch{out.textContent='Analiz motoru yüklenemedi.';return}
+ btn.disabled=true;out.textContent='Analiz hazırlanıyor…';watch=setTimeout(fail,20000);
+ w.onerror=fail;
+ w.onmessage=({data})=>{
+  if(w!==analysisWorker)return;
+  for(const line of String(data).split('\n')){
+   if(line.trim()==='uciok')w.postMessage('isready');
+   if(line.trim()==='readyok')advance();
+   const m=line.match(/score (cp|mate) (-?\d+)/);
+   if(m)score=m[1]==='cp'?+m[2]:Math.sign(+m[2]||-1)*100000;
+   if(!line.startsWith('bestmove '))continue;
+   if(score===null)return fail();
+   if(!before){
+    const p=positions[i],u=line.split(' ')[1],move=allLegal(p).find(x=>sq(x.r,x.c)+sq(x.y,x.x)===u.slice(0,4));
+    if(!move)return fail();
+    const best=san(p,move,u[4]||'q');
+    if(best===game.moves[i].san||!allLegal(positions[i+1]).length){advance();continue}
+    before={best,score};scan(i+1);
+   }else{
+    const loss=before.score+score;
+    if(loss>=150)errors.push({i,loss,best:before.best,tip:score===100000?'Mat tehlikesi':before.score===100000?'Mat fırsatı':loss>=300?'Büyük kayıp':'Avantaj kaybı'});
+    advance();
+   }
+  }
+ };
+ w.postMessage('uci');
+};
 renderMatch();

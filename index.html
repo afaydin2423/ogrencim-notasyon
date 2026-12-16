@@ -319,7 +319,7 @@ window.v4ArchiveRequest=async (owner,payload)=>{
  let url=endpoint;
  if(Array.isArray(payload)){opts.method='POST';headers['Content-Type']='application/json';opts.body=JSON.stringify(payload)}
  else if(payload)url+='?after='+encodeURIComponent(payload);
- const response=await fetch(url,opts);
+ const response=await v4Fetch4(url,opts);
  if(!response.ok)throw Error('archive');
  const data=await response.json();
  if(token!==session||owner!==encodeURIComponent(archiveUser))throw Error('account');
@@ -636,7 +636,7 @@ async function refreshNoticeCount() {if(guestKey)return document.hidden?undefine
   if (!session || document.hidden) return;
   const revision = ++noticeRevision;
   try {
-    const response = await fetch(BASE + '/api/v1/student/notifications', {
+    const response = await v4Fetch4(BASE + '/api/v1/student/notifications', {
       headers:{Authorization:'Bearer ' + session},cache:'no-store'
     });
     if (session !== token || revision !== noticeRevision) return;
@@ -670,7 +670,7 @@ async function grCount(id=0){
  const session=token,version=++noticeRevision;
  if(!guestKey||!session)return;
  try{
-  const r=await fetch(guestEndpoint+'?notices=1'+(id?'&id='+id:''),{method:id?'POST':'GET',headers:{Authorization:'Bearer '+session},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+  const r=await v4Fetch4(guestEndpoint+'?notices=1'+(id?'&id='+id:''),{method:id?'POST':'GET',headers:{Authorization:'Bearer '+session},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
   if(session!==token||version!==noticeRevision)return;
   if([401,403].includes(r.status)){window.int26logout();return}
   if(!r.ok)return;
@@ -691,7 +691,7 @@ async function grLoad(before=0,id=0){
  if(!before&&!id)grList.replaceChildren();
  grMsg.textContent='Yükleniyor…';
  try{
-  const res=await fetch(guestEndpoint+'?reports=1'+(grUnread?'&unread=1':'')+(id?'&id='+id:before?'&before='+before:''),{headers:{Authorization:'Bearer '+session},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
+  const res=await v4Fetch4(guestEndpoint+'?reports=1'+(grUnread?'&unread=1':'')+(id?'&id='+id:before?'&before='+before:''),{headers:{Authorization:'Bearer '+session},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
   if(!res.ok)throw Error();
   const data=await res.json();
   if(!active())return;
@@ -721,7 +721,7 @@ const historyMore = el('studentHistoryMore');
 let historyOffset = null;
 let historyRequest = 0;
 const gameRequest = async (session, query) => {
-  const response = await fetch(BASE + '/api/v1/student/games?' + query, {
+  const response = await v4Fetch4(BASE + '/api/v1/student/games?' + query, {
     headers:{Authorization:'Bearer ' + session}, cache:'no-store'
   });
   if (response.status === 401 && token === session) {
@@ -941,7 +941,7 @@ async function loadLocalReports() {
   const noticeId = ++noticeRevision;
   const active = () => token === session && requestId === reportRequest;
   const request = async (path, method = 'GET') => {
-    const response = await fetch(BASE + '/api/v1/student/' + path, {
+    const response = await v4Fetch4(BASE + '/api/v1/student/' + path, {
       method, headers: {Authorization: 'Bearer ' + session}, cache: 'no-store'
     });
     if (response.status === 401 && active()) {
@@ -1023,15 +1023,89 @@ const v4key='v4.browser.auth.2',v4draft='v4.tab.auth.1.draft';
 function read4(){
  try{return localStorage.getItem(v4key)}catch{return null}
 }
-function drop4(){
+// V4_DEVICE_1
+let device4=null,renewing4=null;
+const hex4=buf=>Array.from(new Uint8Array(buf),x=>x.toString(16).padStart(2,'0')).join('');
+function keyStore4(mode,key,val){
+ return new Promise((resolve,reject)=>{
+  const q=indexedDB.open('v4.device.1',1);
+  q.onupgradeneeded=()=>q.result.createObjectStore('keys');
+  q.onerror=()=>reject(q.error);
+  q.onsuccess=()=>{
+   const db=q.result,t=db.transaction('keys',mode==='get'?'readonly':'readwrite'),s=t.objectStore('keys');
+   const r=mode==='get'?s.get(key):mode==='del'?s.delete(key):s.put(val,key);
+   t.oncomplete=()=>{db.close();resolve(r.result)};
+   t.onabort=()=>{db.close();reject(t.error)};
+  }
+ })
+}
+async function enroll4(){
+ try{
+  const pair=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+  const pub=hex4(await crypto.subtle.exportKey('raw',pair.publicKey));
+  await keyStore4('put',pub,pair.privateKey);
+  return pub;
+ }catch{return null}
+}
+function stored4(){try{return JSON.parse(read4())}catch{return null}}
+function endDevice4(a){
+ if(!a?.device4)return;
+ const {pub,nonce,role}=a.device4;
+ keyStore4('del',pub).catch(()=>{});
+ fetch(BASE+'/api/v1/auth/login',{method:'POST',keepalive:true,cache:'no-store',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+a.token},body:JSON.stringify({v4action:'end',role,v4public:pub,nonce})}).catch(()=>{});
+}
+function resetDevice4(){
+ const a=stored4();if(a&&(!token||token===a.token))endDevice4(a);
+ device4=null;
+}
+async function doRenew4(){
+ const a=stored4(),d=a?.device4;
+ if(!d||d.short||Date.parse(d.expiry)>Date.now()+180000)return;
+ if(token&&token!==a.token&&device4?.pub!==d.pub)return;
+ const key=await keyStore4('get',d.pub);
+ if(!key)return;
+ const signature=hex4(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,new TextEncoder().encode('v4.renew.1|'+a.token)));
+ const r=await fetch(BASE+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+a.token},body:JSON.stringify({v4action:'renew',v4public:d.pub,nonce:d.nonce,role:d.role,signature}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+ if(stored4()?.token!==a.token)return;
+ if(r.status===401||r.status===403){
+  if(token)window.int26logout();else drop4();
+  return;
+ }
+ if(!r.ok)throw Error('renew');
+ const b=await r.json();
+ if(!b.access_token||!b.v4nonce||!b.expires_at||stored4()?.token!==a.token)return;
+ d.expiry=b.expires_at;d.short=Date.parse(d.expiry)<Date.now()+180000;d.nonce=b.v4nonce;
+ if(token===a.token){token=b.access_token;device4=d}
+ a.token=b.access_token;
+ localStorage.setItem(v4key,JSON.stringify(a));
+}
+function ensure4(){
+ const d=stored4()?.device4;
+ if(!d||d.short||Date.parse(d.expiry)>Date.now()+180000)return Promise.resolve();
+ if(!renewing4)renewing4=(navigator.locks?navigator.locks.request('v4-auth-refresh',doRenew4):doRenew4()).finally(()=>{renewing4=null});
+ return renewing4;
+}
+async function v4Fetch4(url,opts){
+ const old=token;
+ if(old&&device4){
+  await ensure4();
+  if(!token)throw Error('Oturum sona erdi');
+  if(old!==token&&opts?.headers?.Authorization==='Bearer '+old)opts.headers.Authorization='Bearer '+token;
+ }
+ return fetch(url,opts);
+}
+
+function drop4(){resetDevice4();
  try{localStorage.removeItem(v4key)}catch{}
  try{sessionStorage.removeItem('v4.tab.auth.1');sessionStorage.removeItem(v4draft)}catch{}
 }
 function remember4(username){
- try{localStorage.setItem(v4key,JSON.stringify({username,token,guestKey,name:verifiedStudentName}))}
+ try{localStorage.setItem(v4key,JSON.stringify({username,token,guestKey,name:verifiedStudentName,device4}))}
  catch{status('Oturum açıldı. Kalıcı oturum için tarayıcı depolamasına izin ver.')}
 }
 function lockOtherTab(){
+ const current4=stored4();
+ if(token&&current4?.device4?.pub&&current4.device4.pub===device4?.pub){token=current4.token;device4=current4.device4;return}
  if(!token||read4()===null||JSON.parse(read4())?.token!==token){
   window.v4GateLock();token=null;clearLocalReports();
   try{sessionStorage.removeItem(v4draft)}catch{}
@@ -1051,6 +1125,8 @@ function save4(){
 }
 async function resume4(){
  if(token)return;
+ try{await ensure4()}catch{window.studentQuickStatus?.('Oturum yenilenemedi. Bağlantını kontrol edip sayfayı yenile.');return}
+ if(token)return;
  let a,d;
  try{a=JSON.parse(read4());d=JSON.parse(sessionStorage.getItem(v4draft))}catch{return}
  if(!a?.token||!a.username)return;
@@ -1058,7 +1134,7 @@ async function resume4(){
  const current=()=>rev===reportRequest&&read4()===JSON.stringify(a);
  const say=t=>{status(t);window.studentQuickStatus?.(t)};
  try{
-  const r=await fetch(a.guestKey?guestEndpoint:BASE+'/api/v1/student/notifications',{headers:{Authorization:'Bearer '+a.token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
+  const r=await v4Fetch4(a.guestKey?guestEndpoint:BASE+'/api/v1/student/notifications',{headers:{Authorization:'Bearer '+a.token},cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
   if(!current())return;
   if([401,403].includes(r.status)){drop4();say('Oturum sona erdi. Yeniden giriş yap.');return}
   if(!r.ok)throw Error();
@@ -1066,7 +1142,7 @@ async function resume4(){
   if(!current())return;
   if(a.guestKey?String(profile.id)!==a.guestKey||!profile.name:!Array.isArray(profile.notifications))throw Error();
   guestKey=a.guestKey||'';archiveUser=guestKey?'':a.username;
-  token=a.token;verifiedStudentName=guestKey?profile.name:a.name;
+  device4=a.device4||null;token=a.token;verifiedStudentName=guestKey?profile.name:a.name;
   window.int26isLoggedIn=()=>Boolean(token);
   el('studentQuickUser').value=el('int26user').value=a.username;
   el('student').value=verifiedStudentName;el('student').readOnly=!!verifiedStudentName;
@@ -1087,8 +1163,9 @@ window.addEventListener('pageshow',resume4);
 window.addEventListener('pagehide',save4);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)save4()});
 
-window.int26login=async function(){const username=el('int26user').value.trim(),password=el('int26pass').value;if(!username||!password){status('Kullanıcı adı ve şifre gerekli.');return}if(token){status('Hesap değiştirmek için önce çıkış yap.');return}window.v4GateLock();if(read4())drop4();token=null;clearLocalReports();guestKey='';archiveUser='';const loginId=reportRequest;verifiedStudentName='';try{status('Giriş deneniyor...');const r=await fetch(BASE+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account_type:'student',username,password})});const d=await r.json();if(loginId!==reportRequest)return;if(r.ok&&d.access_token&&d.role==='guest'){
- const response=await fetch(guestEndpoint,{headers:{Authorization:'Bearer '+d.access_token},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
+window.int26login=async function(){const username=el('int26user').value.trim(),password=el('int26pass').value;if(!username||!password){status('Kullanıcı adı ve şifre gerekli.');return}if(token){status('Hesap değiştirmek için önce çıkış yap.');return}window.v4GateLock();if(read4())drop4();token=null;clearLocalReports();guestKey='';archiveUser='';const loginId=reportRequest;verifiedStudentName='';try{status('Giriş deneniyor...');const pub=await enroll4();if(loginId!==reportRequest)return;const r=await v4Fetch4(BASE+'/api/v1/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({account_type:'student',username,password,v4public:pub})});const d=await r.json();if(loginId!==reportRequest)return;if(r.ok&&d.access_token&&pub&&d.v4nonce)device4={pub,role:d.role,nonce:d.v4nonce,expiry:d.expires_at};else if(pub)keyStore4('del',pub).catch(()=>{});
+ if(r.ok&&d.access_token&&d.role==='guest'){
+ const response=await v4Fetch4(guestEndpoint,{headers:{Authorization:'Bearer '+d.access_token},redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)});
  if(loginId!==reportRequest)return;
  if(!response.ok){status('Misafir hesabı doğrulanamadı. Yeniden giriş yap.');return}
  const profile=await response.json();
@@ -1114,7 +1191,7 @@ const requiredFields=computerPgn?[]:[
  ['round', value=>Number.isSafeInteger(Number(value))&&Number(value)>0, 'Tur numarası pozitif bir tam sayı olmalıdır.'],
  ['studentColor', value=>['White','Black'].includes(value), 'Taş renginizi seçin.']
 ];for(const [id,valid,message] of requiredFields){if(!valid(el(id).value)){status(message);el(id).focus();return;}}
-if(!computerPgn&&(typeof history==='undefined'||!history.length)){status('Önce oyun hamlelerini girin.');return}let notation;try{notation=computerPgn||pgn()}catch(e){status('PGN hazırlanamadı: '+e.message);return}if(!notation||new TextEncoder().encode(notation).length>60000){status('PGN boş veya 60 KB sınırını aşıyor.');return}if(!confirm('Bu oyunu öğretmeninize göndermek istiyor musunuz?'))return false;const payload={pgn:notation,game_title:computerTitle||el('gameTitle')?.value.trim()||'Öğrenci Oyunu'};try{sending=true;const sendButton=el('quickSend');if(sendButton){sendButton.disabled=true;sendButton.textContent='⏳ Gönderiliyor...'}status('Oyun gönderiliyor...');const r=await fetch(guestKey?guestEndpoint:BASE+'/api/v1/games',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload)});const d=await r.json();if(r.status===201&&d.game_id){status('Oyun öğretmenine gönderildi.');if(!guestKey&&!historyPanel.hidden)void loadGameHistory();return true;}else if(r.ok&&d.duplicate)status('Bu oyun daha önce gönderildi.');else status('Gönderim başarısız. HTTP '+r.status+' — '+(d.error||'Bilinmeyen hata'))}catch(e){status('Tarayıcı isteği engellendi veya bağlantı başarısız: '+e.message+'. API CORS yapılandırması gerekebilir.')}finally{sending=false;const sendButton=el('quickSend');if(sendButton){sendButton.disabled=false;sendButton.textContent='📤 Antrenöre Gönder'}}};window.addEventListener('pagehide',()=>{window.v4GateLock();token=null;clearLocalReports()});})();</script><style id="student-layout-v27">
+if(!computerPgn&&(typeof history==='undefined'||!history.length)){status('Önce oyun hamlelerini girin.');return}let notation;try{notation=computerPgn||pgn()}catch(e){status('PGN hazırlanamadı: '+e.message);return}if(!notation||new TextEncoder().encode(notation).length>60000){status('PGN boş veya 60 KB sınırını aşıyor.');return}if(!confirm('Bu oyunu öğretmeninize göndermek istiyor musunuz?'))return false;const payload={pgn:notation,game_title:computerTitle||el('gameTitle')?.value.trim()||'Öğrenci Oyunu'};try{sending=true;const sendButton=el('quickSend');if(sendButton){sendButton.disabled=true;sendButton.textContent='⏳ Gönderiliyor...'}status('Oyun gönderiliyor...');const r=await v4Fetch4(guestKey?guestEndpoint:BASE+'/api/v1/games',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload)});const d=await r.json();if(r.status===201&&d.game_id){status('Oyun öğretmenine gönderildi.');if(!guestKey&&!historyPanel.hidden)void loadGameHistory();return true;}else if(r.ok&&d.duplicate)status('Bu oyun daha önce gönderildi.');else status('Gönderim başarısız. HTTP '+r.status+' — '+(d.error||'Bilinmeyen hata'))}catch(e){status('Tarayıcı isteği engellendi veya bağlantı başarısız: '+e.message+'. API CORS yapılandırması gerekebilir.')}finally{sending=false;const sendButton=el('quickSend');if(sendButton){sendButton.disabled=false;sendButton.textContent='📤 Antrenöre Gönder'}}};window.addEventListener('pagehide',()=>{window.v4GateLock();token=null;clearLocalReports()});})();</script><style id="student-layout-v27">
 /* Sabit sıra: başlık ilk, hesap çubuğu hemen altında, tüm diğer içerikler sonra */
 body>.final-head{position:relative;z-index:2;width:100%;margin:0;order:0}
 #studentTopActions{background:#edf5f1;border-bottom:1px solid #b7d0c3;padding:7px 14px;display:block}

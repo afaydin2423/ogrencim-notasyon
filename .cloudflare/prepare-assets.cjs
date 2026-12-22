@@ -5,6 +5,10 @@ const source = join(__dirname, '..');
 const output = join(__dirname, 'site');
 const assets = [
   'index.html',
+  'backup-panel.mjs',
+  'backup-client.mjs',
+  'recovery-client.mjs',
+  'archive-view.mjs',
   'v4-mac-menu.js',
   'notasyon-saat.js',
   'notasyon-ust-menu.css',

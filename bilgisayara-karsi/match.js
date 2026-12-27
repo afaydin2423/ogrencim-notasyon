@@ -198,18 +198,32 @@ async function loadArchive(){
 }
 element('historyBtn').onclick=loadArchive;
 element('retryArchive').onclick=loadArchive;
+function matchArchiveFilter(games,level='',outcome='',sent=''){
+ return games.filter(g=>(!level||Number(g.level)===Number(level))&&
+  (!outcome||(outcome==='draw'?g.result==='1/2-1/2':g.result!=='1/2-1/2'&&((g.result==='1-0')===(g.student==='w'))===(outcome==='win')))&&
+  (!sent||Boolean(g.sent)===(sent==='yes'))).sort((a,b)=>b.ended-a.ended);
+}
 function renderArchive(games){
- const list=element('records');list.replaceChildren();
+ const list=element('records');
  element('archiveInfo').textContent=(games.length?'İncelemek için bir maç seç. ':'Henüz bitmiş maçın yok. ')+scopeText;
- showStats(games);showProgress(games);
- for(const g of games.sort((a,b)=>b.ended-a.ended)){
-  const btn=document.createElement('button'),info=document.createElement('span');
-  btn.type='button';btn.textContent=outcomeName(g)+' · '+g.result;
-  info.textContent=new Date(g.ended).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})+' · '+meta(g)+(g.sent?' · ✓ Antrenöre gönderildi':'');
-  btn.append(info);btn.onclick=()=>openRecord(g);list.append(btn);
+ showStats(games);showProgress(games);showPointTrend(games);
+ const level=element('archiveLevel'),outcome=element('archiveOutcome'),sent=element('archiveSent');
+ function draw(){
+  list.replaceChildren();
+  const filtered=matchArchiveFilter(games,level.value,outcome.value,sent.value);
+  element('archiveCount').textContent=filtered.length+' / '+games.length+' yüklenen maç';
+  if(!filtered.length){const p=document.createElement('p');p.textContent='Bu filtrelere uygun maç yok.';list.append(p)}
+  for(const g of filtered){
+   const btn=document.createElement('button'),info=document.createElement('span');
+   btn.type='button';btn.textContent=outcomeName(g)+' · '+g.result;
+   info.textContent=new Date(g.ended).toLocaleString('tr-TR',{timeZone:'Europe/Istanbul',dateStyle:'short',timeStyle:'short'})+' · '+meta(g)+(g.sent?' · ✓ Antrenöre gönderildi':'');
+   btn.append(info);btn.onclick=()=>openRecord(g);list.append(btn);
+  }
  }
-
-};
+ level.onchange=outcome.onchange=sent.onchange=draw;
+ element('archiveReset').onclick=()=>{level.value=outcome.value=sent.value='';draw()};
+ draw();
+}
 element('guideBtn').onclick=()=>element('guide').showModal();
 for(const btn of document.querySelectorAll('[data-dismiss]'))btn.onclick=()=>btn.closest('dialog').close();
 element('sendNow').onclick=()=>{element('outcome').close();element('sendComputerGame').click();element('sendComputerGame').scrollIntoView({block:'nearest'})};
@@ -310,7 +324,18 @@ function makeDraggable(button,r,c){
 window.addEventListener('blur',cancelDrag);
 window.addEventListener('resize',cancelDrag);
 
+board.addEventListener('keydown',e=>{
+ const moves={ArrowUp:-8,ArrowDown:8,ArrowLeft:-1,ArrowRight:1};
+ if(!(e.key in moves)||e.target.parentElement!==board)return;
+ const cells=Array.from(board.children),i=cells.indexOf(e.target),j=i+moves[e.key];
+ e.preventDefault();
+ if(i<0||j<0||j>=64||(e.key==='ArrowLeft'&&i%8===0)||(e.key==='ArrowRight'&&i%8===7))return;
+ cells[i].tabIndex=-1;cells[j].tabIndex=0;cells[j].focus();
+});
 function renderBoard() {
+ const oldFocus=board.contains(document.activeElement)?Array.from(board.children).indexOf(document.activeElement):-1;
+ const oldTab=Array.from(board.children).findIndex(x=>x.tabIndex===0);
+ const focusIndex=oldFocus>=0?oldFocus:Math.max(0,oldTab);
  cancelDrag();
  board.replaceChildren();
  const position = positions[reviewPly ?? positions.length - 1];
@@ -320,10 +345,13 @@ function renderBoard() {
   const square = document.createElement('button');
   square.type = 'button';
   square.className = 'sq' + ((row+col)%2 ? ' dark' : '') + (selected?.r===r&&selected.c===c?' pick':'');
-  square.setAttribute('aria-label', sq(r,c));
+  square.tabIndex=row*8+col===focusIndex?0:-1;
+  square.setAttribute('aria-pressed',String(selected?.r===r&&selected.c===c));
   const last=game?.moves[(reviewPly??positions.length-1)-1];
   if(last?.from===sq(r,c)||last?.to===sq(r,c))square.className+=' last';
   const piece = position.b[r][c];
+  const names={p:'piyon',n:'at',b:'fil',r:'kale',q:'vezir',k:'şah'};
+  square.setAttribute('aria-label',sq(r,c)+(piece?' · '+(side(piece)==='w'?'Beyaz ':'Siyah ')+names[piece.toLowerCase()]:' · Boş kare'));
   if (piece) square.innerHTML = '<svg class="piece" viewBox="0 0 50 50" aria-hidden="true"><use href="#mp'+piece+'"></use></svg>';
   if (!col) square.insertAdjacentHTML('beforeend','<span class="rank">'+(8-r)+'</span>');
   if (row===7) square.insertAdjacentHTML('beforeend','<span class="file">'+files[c]+'</span>');
@@ -331,6 +359,7 @@ function renderBoard() {
   if(matchActive()&&position.turn===game.student&&piece&&side(piece)===game.student)makeDraggable(square,r,c);
   board.append(square);
  }
+ if(oldFocus>=0)board.children[focusIndex]?.focus({preventScroll:true});
 }
 function renderMatch() {
  if(reviewGame!==game) resetReview();
@@ -643,6 +672,31 @@ function showProgress(games){
   buttons[data[i].n?i:5].click();
  }
  filter.onchange=draw;draw();
+}
+
+// Read-only monthly snapshot of the existing reward calculation.
+function v4PointTrend(games,now=Date.now()){
+ const fmt=new Intl.DateTimeFormat('en-US',{timeZone:'Europe/Istanbul',year:'numeric',month:'numeric'});
+ const monthIndex=ms=>{const p=fmt.formatToParts(ms);return Number(p.find(x=>x.type==='year').value)*12+Number(p.find(x=>x.type==='month').value)-1};
+ const first=monthIndex(now)-5;
+ const valid=games.filter(g=>g&&typeof g.id==='string'&&g.id&&Number.isFinite(g.ended)&&g.ended>=0&&g.ended<=now&&
+ ['w','b'].includes(g.student)&&['1-0','0-1','1/2-1/2'].includes(g.result)&&
+ Number.isInteger(Number(g.level))&&Number(g.level)>=1&&Number(g.level)<=6&&Number.isFinite(g.minutes)&&g.minutes>=0);
+ const list=[...new Map(valid.map(g=>[g.id,g])).values()].map(g=>({game:g,month:monthIndex(g.ended)}));
+ return Array.from({length:6},(_,i)=>{
+  const m=first+i,history=list.filter(x=>x.month<=m).map(x=>x.game);
+  return {month:['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'][m%12],year:Math.floor(m/12),
+   n:list.filter(x=>x.month===m).length,points:history.length?rewards(history).total:null};
+ });
+}
+function showPointTrend(games){
+ const host=element('pointTrendRows');host.replaceChildren();
+ for(const r of v4PointTrend(games)){
+  const row=document.createElement('div'),label=document.createElement('span'),value=document.createElement('strong'),note=document.createElement('small');
+  label.textContent=r.month+' '+r.year;value.textContent=r.points===null?'—':r.points+' puan';
+  note.textContent=r.n+' maç';
+  row.append(label,value,note);host.append(row);
+ }
 }
 
 function showStats(list){

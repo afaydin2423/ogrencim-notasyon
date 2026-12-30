@@ -183,7 +183,8 @@ body > .final-head .head-quote{font-size:clamp(10px,1.15vw,12px);line-height:1.2
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21a2 2 0 0 0 4 0"/></svg>
       <span id="studentNoticeCount" class="notation-menu-count" aria-hidden="true" hidden></span>
     </button>
-    <button type="button" id="studentHistoryButton" aria-controls="studentActivity" aria-expanded="false" hidden>Oyunlar ve Raporlar</button>
+    <button type="button" id="studentHistoryButton" aria-controls="studentActivity" aria-expanded="false" hidden>Gönderim Geçmişi</button>
+    <button type="button" id="b150ArchiveOpen" hidden>Depolama Alanım</button>
     <span id="studentQuickStatus" role="status" aria-live="polite">Giriş yapılmadı.</span>
   </form>
 <section id="afaydinBackupPanel" data-role="student" hidden aria-label="Supabase yedek bağlantısı"></section>
@@ -344,6 +345,42 @@ try{const saved=localStorage.getItem(KEY);if(saved)restore(JSON.parse(saved));el
   </header>
   <div id="reportViewerContent"></div>
 </dialog>
+<style>
+#b150ArchiveDialog{width:min(680px,94vw);max-height:85vh;overflow:auto;border:1px solid #b7cfc2;border-radius:14px;padding:20px;color:#183c2d;background:#f6fbf8}
+#b150ArchiveDialog h2{margin:0 0 12px}#b150ArchiveDialog .b150Quota{display:grid;gap:7px;background:white;padding:12px;border-radius:10px;margin:12px 0}
+#b150ArchiveDialog progress{width:100%;height:12px;accent-color:#208451}#b150ArchiveDialog progress[data-level=warning]{accent-color:#c18c16}#b150ArchiveDialog progress[data-level=critical]{accent-color:#c33e37}
+#b150ArchiveDialog .b150Actions{display:flex;gap:6px;flex-wrap:wrap}#b150ArchiveDialog .b150Row{display:grid;gap:6px;padding:12px;border-bottom:1px solid #cbd9d1;background:white}
+#b150Warning{color:#a13c23;font-weight:bold}#b150ArchiveDialog button{min-height:34px}#b150ArchiveDialog .b150-head{display:flex;align-items:center;justify-content:space-between;gap:10px}
+</style>
+<style id="b150u2-sticky-archive">
+#b150ArchiveDialog > .b150-fixed-summary{
+ position:sticky;
+ top:0;
+ z-index:5;
+ background:#f6fbf8;
+ padding:0 0 2px;
+ box-shadow:0 -20px 0 #f6fbf8;
+}
+@media(max-height:520px){
+ #b150ArchiveDialog > .b150-fixed-summary .b150Quota{padding:6px;gap:3px;margin:4px 0}
+ #b150ArchiveDialog > .b150-fixed-summary .b150-head h2{font-size:16px;margin:0}
+ #b150ArchiveDialog > .b150-fixed-summary progress{height:8px}
+ #b150ArchiveDialog > .b150-fixed-summary #b150Warning{margin:2px 0;font-size:12px}
+}
+</style>
+<dialog id="b150ArchiveDialog" aria-labelledby="b150Title">
+<div class="b150-fixed-summary">
+<div class="b150-head"><h2 id="b150Title">Depolama Alanım</h2><form method="dialog"><button>Kapat</button></form></div>
+<div class="b150Quota">
+<label for="b150GameBar">PGN oyunlarım · <span id="b150GameText">—</span></label><progress id="b150GameBar" max="50" value="0"></progress>
+<label for="b150ReportBar">Analiz raporlarım · <span id="b150ReportText">—</span></label><progress id="b150ReportBar" max="20" value="0"></progress>
+<p id="b150Warning" role="status"></p></div>
+</div>
+<p>Hesap arşiviniz. Buradan yapılan silme, antrenöre gönderilmiş kopyaları değiştirmez.</p>
+<div class="b150Actions"><button type="button" id="b150GameTab">PGN arşivim</button><button type="button" id="b150ReportTab">Raporlarım</button><button type="button" id="b150Refresh">Yenile</button><button type="button" id="b150Save">Tahtadaki PGN'yi kaydet</button></div>
+<p id="b150ArchiveStatus" role="status"></p><div id="b150ArchiveRows"></div><button type="button" id="b150More" hidden>Daha fazla</button>
+</dialog>
+
 <section id="integration26b" aria-label="Bağlantı durum alanı" hidden><div><input id="int26user" autocomplete="username" placeholder="Öğrenci kullanıcı adı" aria-label="Öğrenci kullanıcı adı"><input id="int26pass" type="password" autocomplete="current-password" placeholder="Şifre" aria-label="Şifre"></div><button type="button" onclick="int26login()">Öğrenci Girişi</button><button type="button" onclick="int26logout()">Oturumu Kapat</button><p class="warning">Önemli: Yerel file:// açılışında CORS engeli oluşabilir; sunucu izinleri doğrulanmalıdır. Böyle bir durumda işlem engellenir; API kodunu burada değiştirmeyiz. Şifre ve oturum anahtarı tarayıcı depolamasına kaydedilmez. Gerçek öğrenci hesabı yerine yalnızca test hesabı kullanın.</p><p id="int26status" role="status">Henüz giriş yapılmadı.</p></section><script id="integration-26b-script">(function(){'use strict';const BASE='https://satranc-entegrasyon-canli-api.afaydin2423.workers.dev';let token=null;/*V4_MERKEZI_1*/
 let archiveUser='';/*V4_GUEST_1*/
 let guestKey='';
@@ -1236,7 +1273,7 @@ window.int26login=async function(){const username=el('int26user').value.trim(),p
  if(loginId!==reportRequest||!profile.name||!profile.id)return;
  guestKey=String(profile.id);token=d.access_token;window.int26isLoggedIn=()=>Boolean(token);
  verifiedStudentName=profile.name;el('student').value=profile.name;el('student').readOnly=true;
- historyButton.hidden=true;status('Misafir girişi başarılı. Oyunlarını antrenöre gönderebilirsin.');grStart();return}if(!r.ok||!d.access_token||d.role!=='student'){status('Giriş başarısız. HTTP '+r.status+' — '+(d.error||'Beklenmeyen yanıt'));return}token=d.access_token;archiveUser=username;historyButton.hidden=false;startNoticeBell();window.int26isLoggedIn=()=>Boolean(token);const fullName=[d.full_name,d.student_name,d.student?.full_name].find(x=>typeof x==='string'&&x.trim().split(/\s+/).length>=2);verifiedStudentName=fullName?fullName.trim():'';if(verifiedStudentName){el('student').value=verifiedStudentName;el('student').readOnly=true;status('Giriş başarılı: '+verifiedStudentName)}else{el('student').readOnly=false;status('Giriş başarılı, ancak sunucu öğrenci ad soyadını döndürmedi. Otomatik kimlik için API güncellenmeli.')}}catch(e){status('Bağlantı engellendi veya başarısız: '+e.message+' (API CORS ayarı kontrol edilmeli).')}finally{if(loginId===reportRequest){if(token)remember4(username);window.v4GateSync()}el('int26pass').value=''}};window.int26logout=function(){window.v4GateLock();drop4();guestKey='';archiveUser='';el('studentQuickUser').value=el('int26user').value=el('studentQuickPass').value='';token=null;location.reload();clearLocalReports();window.int26isLoggedIn=()=>false;verifiedStudentName='';el('student').readOnly=false;el('int26pass').value='';status('Test oturumu bu sayfadan kapatıldı.');};let sending=false;window.int26send=async function(options){if(sending){status('Oyun gönderimi devam ediyor.');return}if(!token){status('Önce öğrenci hesabıyla giriş yapın.');return}const name=el('student')?.value.trim();if(!verifiedStudentName){status('Öğrenci adı sunucu tarafından doğrulanamadı. Kimlik bilgisi tamamlanmadan gönderim kapalı.');return}if(name!==verifiedStudentName){el('student').value=verifiedStudentName;status('Öğrenci adı doğrulanmış hesapla eşitlendi.');}let computerPgn=typeof options?.computerPgn==='string'?options.computerPgn:'';
+ historyButton.hidden=true;status('Misafir girişi başarılı. Oyunlarını antrenöre gönderebilirsin.'+(profile.quota?' · Ortak arşiv '+profile.quota.games+'/10'+(profile.quota.games>=8?' · Yer açmak için antrenörüne başvur.':''):''));grStart();return}if(!r.ok||!d.access_token||d.role!=='student'){status('Giriş başarısız. HTTP '+r.status+' — '+(d.error||'Beklenmeyen yanıt'));return}token=d.access_token;archiveUser=username;historyButton.hidden=false;startNoticeBell();window.int26isLoggedIn=()=>Boolean(token);const fullName=[d.full_name,d.student_name,d.student?.full_name].find(x=>typeof x==='string'&&x.trim().split(/\s+/).length>=2);verifiedStudentName=fullName?fullName.trim():'';if(verifiedStudentName){el('student').value=verifiedStudentName;el('student').readOnly=true;status('Giriş başarılı: '+verifiedStudentName)}else{el('student').readOnly=false;status('Giriş başarılı, ancak sunucu öğrenci ad soyadını döndürmedi. Otomatik kimlik için API güncellenmeli.')}}catch(e){status('Bağlantı engellendi veya başarısız: '+e.message+' (API CORS ayarı kontrol edilmeli).')}finally{if(loginId===reportRequest){if(token)remember4(username);window.v4GateSync()}el('int26pass').value=''}};window.int26logout=function(){window.v4GateLock();drop4();guestKey='';archiveUser='';el('studentQuickUser').value=el('int26user').value=el('studentQuickPass').value='';token=null;location.reload();clearLocalReports();window.int26isLoggedIn=()=>false;verifiedStudentName='';el('student').readOnly=false;el('int26pass').value='';status('Test oturumu bu sayfadan kapatıldı.');};let sending=false;window.int26send=async function(options){if(sending){status('Oyun gönderimi devam ediyor.');return}if(!token){status('Önce öğrenci hesabıyla giriş yapın.');return}const name=el('student')?.value.trim();if(!verifiedStudentName){status('Öğrenci adı sunucu tarafından doğrulanamadı. Kimlik bilgisi tamamlanmadan gönderim kapalı.');return}if(name!==verifiedStudentName){el('student').value=verifiedStudentName;status('Öğrenci adı doğrulanmış hesapla eşitlendi.');}let computerPgn=typeof options?.computerPgn==='string'?options.computerPgn:'';
 let computerTitle='';
 if(computerPgn){
  const tags=studentPgnTags(computerPgn);
@@ -1258,7 +1295,7 @@ const requiredFields=computerPgn?[]:[
  ['round', value=>Number.isSafeInteger(Number(value))&&Number(value)>0, 'Tur numarası pozitif bir tam sayı olmalıdır.'],
  ['studentColor', value=>['White','Black'].includes(value), 'Taş renginizi seçin.']
 ];for(const [id,valid,message] of requiredFields){if(!valid(el(id).value)){status(message);el(id).focus();return;}}
-if(!computerPgn&&(typeof history==='undefined'||!history.length)){status('Önce oyun hamlelerini girin.');return}let notation;try{notation=computerPgn||pgn()}catch(e){status('PGN hazırlanamadı: '+e.message);return}if(!notation||new TextEncoder().encode(notation).length>60000){status('PGN boş veya 60 KB sınırını aşıyor.');return}if(!confirm('Bu oyunu öğretmeninize göndermek istiyor musunuz?'))return false;const payload={pgn:notation,game_title:computerTitle||el('gameTitle')?.value.trim()||'Öğrenci Oyunu'};try{sending=true;const sendButton=el('quickSend');if(sendButton){sendButton.disabled=true;sendButton.textContent='⏳ Gönderiliyor...'}status('Oyun gönderiliyor...');const r=await v4Fetch4(guestKey?guestEndpoint:BASE+'/api/v1/games',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload)});const d=await r.json();if(r.status===201&&d.game_id){status('Oyun öğretmenine gönderildi.');if(!guestKey&&!historyPanel.hidden)void loadGameHistory();return true;}else if(r.ok&&d.duplicate===true){status('Bu oyun daha önce gönderildi.');return true;}else status('Gönderim başarısız. HTTP '+r.status+' — '+(d.error||'Bilinmeyen hata'))}catch(e){status('Tarayıcı isteği engellendi veya bağlantı başarısız: '+e.message+'. API CORS yapılandırması gerekebilir.')}finally{sending=false;const sendButton=el('quickSend');if(sendButton){sendButton.disabled=false;sendButton.textContent='📤 Antrenöre Gönder'}}};/* V4 TEST02 local-only enhancements. No new API endpoint, token storage or DB writes. */
+if(!computerPgn&&(typeof history==='undefined'||!history.length)){status('Önce oyun hamlelerini girin.');return}let notation;try{notation=computerPgn||pgn()}catch(e){status('PGN hazırlanamadı: '+e.message);return}if(!notation||new TextEncoder().encode(notation).length>60000){status('PGN boş veya 60 KB sınırını aşıyor.');return}if(!confirm('Bu oyunu öğretmeninize göndermek istiyor musunuz?'))return false;const payload={pgn:notation,game_title:computerTitle||el('gameTitle')?.value.trim()||'Öğrenci Oyunu'};try{sending=true;const sendButton=el('quickSend');if(sendButton){sendButton.disabled=true;sendButton.textContent='⏳ Gönderiliyor...'}status('Oyun gönderiliyor...');const r=await v4Fetch4(guestKey?guestEndpoint:BASE+'/api/v1/games',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+token},body:JSON.stringify(payload)});const d=await r.json();if(r.status===201&&d.game_id){status('Oyun öğretmenine gönderildi.'+(guestKey&&d.quota?' · Ortak arşiv '+d.quota.games+'/10'+(d.quota.games>=8?' · Kota dolmak üzere.':''):''));if(!guestKey&&!historyPanel.hidden)void loadGameHistory();return true;}else if(r.ok&&d.duplicate===true){status('Bu oyun daha önce gönderildi.');return true;}else status('Gönderim başarısız. HTTP '+r.status+' — '+(d.error||'Bilinmeyen hata'))}catch(e){status('Tarayıcı isteği engellendi veya bağlantı başarısız: '+e.message+'. API CORS yapılandırması gerekebilir.')}finally{sending=false;const sendButton=el('quickSend');if(sendButton){sendButton.disabled=false;sendButton.textContent='📤 Antrenöre Gönder'}}};/* V4 TEST02 local-only enhancements. No new API endpoint, token storage or DB writes. */
 const localFields=['gameTitle','round','studentColor','white','black','result','teacherNote','pgnText'];
 const localPrefix='v4.notation.local.v1:';
 const localMaxRecords=300,localMaxPlies=1500;
@@ -1292,13 +1329,14 @@ function v4LocalValidate(record){
 }
 function v4LocalSignature(r){return JSON.stringify([r.startFEN,r.history,r.fields.gameTitle,r.fields.round,r.fields.studentColor,r.fields.white,r.fields.black,r.fields.result,r.fields.teacherNote]);}
 function v4LocalDraftSignature(r){return JSON.stringify([v4LocalSignature(r),r.fields.pgnText,r.index,r.flipped]);}
-function v4LocalMerge(existing,incoming){
+function v4LocalMerge(existing,incoming,scope){
  const seen=new Set(existing.map(v4LocalSignature)),ids=new Set(existing.map(x=>x.id)),merged=existing.slice();
  for(const item of incoming){const sig=v4LocalSignature(item);if(seen.has(sig))continue;
   if(ids.has(item.id))throw Error('Arşivde kayıt kimliği çakışması var.');
   ids.add(item.id);seen.add(sig);merged.push(item);
  }
- if(merged.length>localMaxRecords)throw Error('Arşiv sınırına ulaşıldı. PGN yedeğini saklayın.');
+ const limit=scope?.startsWith('g:')?10:localMaxRecords;
+ if(merged.length>limit&&merged.length>existing.length)throw Error('Cihaz arşivi sınırı ('+limit+'). Önce istemediğiniz cihaz kopyasını silin veya dışa aktarın.');
  return merged.sort((a,b)=>b.savedAt-a.savedAt);
 }
 function v4LocalOutcome(r){
@@ -1340,6 +1378,7 @@ function v4LocalDraw(){
   const records=v4LocalRecords(scope);
   const stats=v4LocalStats(records);
   el('v4LocalStats').textContent=stats.total+' kayıt · '+stats.win+' galibiyet · '+stats.draw+' beraberlik · '+stats.loss+' mağlubiyet · '+stats.unknown+' sonuç/renk eksik';
+  if(scope.startsWith('g:')){const n=records.length;el('v4LocalStats').textContent+=' · Misafir sekme arşivi '+n+'/10'+(n>=10?' · Dolu, yeni kayıt için yer açın.':n>=9?' · %90 dolu':n>=8?' · %80 dolu':'')+' · Antrenöre gönderilen kopya ayrı.';}
   const query=el('v4ArchiveSearch').value.trim().toLocaleLowerCase('tr'),filter=el('v4ArchiveResult').value;
   const list=records.filter(r=>(!filter||filter===v4LocalOutcome(r))&&[r.fields.gameTitle,r.fields.white,r.fields.black,r.fields.round,new Date(r.savedAt).toLocaleDateString('tr-TR')].some(x=>String(x||'').toLocaleLowerCase('tr').includes(query))).sort((a,b)=>(a.fields.gameTitle||'').localeCompare(b.fields.gameTitle||'','tr')||b.savedAt-a.savedAt);
   let previous='';
@@ -1351,7 +1390,13 @@ function v4LocalDraw(){
    const info=document.createElement('small');info.textContent=[record.fields.round?'Tur '+record.fields.round:'',record.fields.result||'*',new Date(record.savedAt).toLocaleDateString('tr-TR')].filter(Boolean).join(' · ');
    const b=document.createElement('button');b.type='button';b.textContent='Tahtaya yükle';
    b.onclick=()=>{if(scope!==v4LocalScope())return;try{const valid=v4LocalValidate(record);if(!confirm('Tahtadaki oyun değişecek. Önce PGN veya taslak yedeğini aldınız mı?'))return;v4LocalApply(valid);localInfo('Oyun arşivden yüklendi.')}catch(e){localInfo(e.message)}};
-   row.append(title,info,b);host.append(row);
+   const del=document.createElement('button');del.type='button';del.textContent='Cihaz kopyasını sil';
+   del.onclick=()=>{if(scope!==v4LocalScope())return;if(!confirm('Sadece bu cihaz/sekmedeki oyun kopyası silinecek. Sunucudaki ve antrenöre gönderilen kayıtlar değişmez. Emin misiniz?'))return;try{
+    const current=v4LocalRecords(scope),matches=current.filter(x=>x.id===record.id);
+    if(matches.length!==1||JSON.stringify(matches[0])!==JSON.stringify(record))throw Error('Kayıt değişti; listeyi yenileyin.');
+    v4LocalWrite(scope,'archive',JSON.stringify(current.filter(x=>x.id!==record.id)));v4LocalDraw();localInfo('Cihaz kopyası silindi.');
+   }catch(e){localInfo('Silme yapılmadı: '+e.message)}};
+   row.append(title,info,b,del);host.append(row);
   }
   if(!list.length){const p=document.createElement('p');p.className='muted';p.textContent=records.length?'Aramanızla eşleşen oyun yok.':'Bu hesap için henüz kayıt yok.';host.append(p)}
   try{if(localStorage.getItem('notasyon-games')!==null)el('v4LegacyNotice').hidden=false}catch{}
@@ -1371,7 +1416,7 @@ window.saveGame=function(){
  const scope=v4LocalScope();if(!scope)return;
  if(!history.length){localInfo('Önce oyun hamlelerini girin.');return}
  try{
-  const item=v4LocalValidate(v4LocalSnapshot()),records=v4LocalRecords(scope),merged=v4LocalMerge(records,[item]);
+  const item=v4LocalValidate(v4LocalSnapshot()),records=v4LocalRecords(scope),merged=v4LocalMerge(records,[item],scope);
   if(merged.length===records.length){localInfo('Bu oyun zaten cihaz arşivinde.');return}
   v4LocalWrite(scope,'archive',JSON.stringify(merged));v4LocalDraw();localInfo('Oyun bu hesap için cihaz arşivine kaydedildi.');
  }catch(e){localInfo('Kayıt yapılamadı: '+e.message);}
@@ -1429,7 +1474,7 @@ el('v4BackupFile').onchange=async e=>{
   if(scope!==v4LocalScope()||data.type!=='v4-notation-backup'||data.version!==1||data.owner!==scope||!Array.isArray(data.records)||data.records.length>localMaxRecords)throw Error('Yedek bu hesaba ait değil veya uyumsuz.');
   if(data.records.reduce((n,r)=>n+(Array.isArray(r?.history)?r.history.length:0),0)>15000)throw Error('Yedek hamle sınırı aşıldı.');
   const valid=data.records.map(v4LocalValidate),draft=data.draft?v4LocalValidate(data.draft):null;
-  const previous=v4LocalRecords(scope),merged=v4LocalMerge(previous,valid);
+  const previous=v4LocalRecords(scope),merged=v4LocalMerge(previous,valid,scope);
   if(!confirm((merged.length-previous.length)+' yeni oyun arşive eklensin mi? Mevcut kayıtlar silinmez.'))return;
   v4LocalWrite(scope,'archive',JSON.stringify(merged));v4LocalDraw();localInfo('Yedek birleştirildi; '+(merged.length-previous.length)+' yeni kayıt.');
   if(draft&&confirm('Yedekteki taslak mevcut tahtaya açılsın mı?')){v4LocalApply(draft);draftBlocked=!!v4LocalRead(scope,'draft');draftStatus.textContent='Yedek taslağı açıldı. İsterseniz mevcut taslağı elle kaydedin.';}
@@ -1490,6 +1535,95 @@ async function v4OpenReportPractice(gameId,session,active,button){
  }catch(e){if(active())el('localReportStatus').textContent='Oyun incelemesi açılamadı: '+e.message}
  finally{button.disabled=false}
 }
+
+/* B150B account archive, separate from sent copies. */
+const b150Dialog=el('b150ArchiveDialog'), b150Button=el('b150ArchiveOpen'), b150Msg=el('b150ArchiveStatus'), b150Rows=el('b150ArchiveRows');
+let b150Kind='game',b150Offset=0,b150Revision=0,b150Session=null,b150Busy=false;
+const b150Active=()=>Boolean(token&&!guestKey&&window.v4GateOpen?.());
+const b150Same=(s)=>b150Active()&&token===s&&b150Dialog.open;
+const b150Error=e=>({game_quota_full:'PGN kotanız dolu. Önce eski bir oyunu indirin veya silin.',archive_disabled:'Hesap arşivi henüz etkin değil.',not_found:'Kayıt artık mevcut değil.',unauthorized:'Oturum sona erdi.',missing_game_details:'Turnuva, tur ve taş rengi girin.',missing_game_moves:'Önce oyun hamlelerini girin.'}[e.message]||'İşlem tamamlanamadı. Mevcut kayıtlarınızı kontrol edin.');
+async function b150Request(s,params={},method='GET',payload){
+ if(!b150Same(s))throw Error('session_changed');
+ const url=BASE+'/api/v1/student/archive?'+new URLSearchParams(params);
+ const r=await v4Fetch4(url,{method,headers:{Authorization:'Bearer '+s,...(payload?{'Content-Type':'application/json'}:{})},...(payload?{body:JSON.stringify(payload)}:{}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(20000)});
+ if(!b150Same(s))throw Error('session_changed');
+ const data=await r.json();
+ if(!r.ok)throw Error(data.error||'request_failed');return data;
+}
+function b150Quota(q){
+ if(!q)return;
+ for(const [key,n,limit] of [['Game',q.games,q.game_limit],['Report',q.reports,q.report_limit]]){
+  el('b150'+key+'Text').textContent=n+' / '+limit+' · '+Math.max(0,limit-n)+' boş';
+  const progress=el('b150'+key+'Bar');progress.max=limit;progress.value=Math.min(n,limit);
+  const ratio=n/limit;progress.dataset.level=ratio>=.9?'critical':ratio>=.8?'warning':'normal';
+ }
+ const ratio=Math.max(q.games/q.game_limit,q.reports/q.report_limit);
+ el('b150Warning').textContent=ratio>=1?'Kota dolu: yeni kayıt eklemek için yer açın. Mevcut kayıtlar silinmez.':ratio>=.9?'Kritik doluluk: eski kayıtlarınızı temizleyebilirsiniz.':ratio>=.8?'Kotanız dolmak üzere.':'';
+}
+function b150Download(text,name,type){
+ const url=URL.createObjectURL(new Blob([text],{type}));const a=document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);
+}
+function b150Btn(label,handler){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=handler;return b}
+async function b150Load(append=false){
+ const s=token,kind=b150Kind;
+ if(!b150Same(s)||b150Busy)return;const rev=++b150Revision;
+ if(!append){b150Offset=0;b150Rows.replaceChildren()}
+ if(b150Offset===null)return;
+ b150Busy=true;b150Msg.textContent='Yükleniyor…';
+ try{
+  const d=await b150Request(s,{kind,offset:String(b150Offset)});
+  if(!b150Same(s)||rev!==b150Revision)return;
+  b150Quota(d.quota);b150Offset=d.next_offset;el('b150More').hidden=b150Offset===null;
+  for(const item of d.items){
+   const row=document.createElement('div');row.className='b150Row';
+   const text=document.createElement('strong');const tags=kind==='game'?studentPgnTags(item.preview):null;
+   text.textContent=kind==='game'?(tags.get('event')||'PGN oyunu')+' · '+(tags.get('white')||'')+' – '+(tags.get('black')||''):'Analiz raporu';
+   const small=document.createElement('small');small.textContent=notasyonTurkiyeSaati(item.created_at);
+   const buttons=document.createElement('div');buttons.className='b150Actions';
+   const act=async (action)=>{
+    if(!b150Same(s)||b150Busy)return;
+    b150Busy=true; b150Msg.textContent='';
+    try{
+     if(action==='delete'){
+      if(!confirm('Bu kişisel '+(kind==='game'?'PGN kaydı':'rapor')+' kalıcı silinsin mi? Antrenör kopyası değişmez.'))return;
+      const d=await b150Request(s,{kind,id:item.id},'DELETE');b150Quota(d.quota);row.remove();b150Msg.textContent='Kişisel kayıt silindi.';
+      el('b150More').hidden=true; // pagination offset changed; refresh before further paging
+      return;
+     }
+     const {item:detail}=await b150Request(s,{kind,id:item.id});
+     if(action==='download')b150Download(kind==='game'?detail.pgn:detail.content,kind==='game'?'oyun-'+item.id+'.pgn':'rapor-'+item.id+'.json',kind==='game'?'application/x-chess-pgn':'application/json');
+     else if(kind==='game'){
+      if(history.length&&!confirm('Tahtadaki oyun değişecek. Devam edilsin mi?'))return;
+      const input=el('pgnText'),before=input.value;input.value=detail.pgn;
+      if(!importPGN()){input.value=before;return}
+      b150Dialog.close();el('board').scrollIntoView({block:'center'});
+     }else{
+      const content=JSON.parse(detail.content);const reports=content?.reports||{};
+      if(!['evaluation','colored','text'].includes(action)||typeof reports[action]!=='string')throw Error('invalid_report');
+      b150Dialog.close();openReport(action,'Kişisel analiz raporu',reports[action]);
+     }
+    }catch(e){if(b150Same(s))b150Msg.textContent=b150Error(e)}finally{b150Busy=false}
+   };
+   if(kind==='game')buttons.append(b150Btn('Aç',()=>act('open')));else buttons.append(b150Btn('Değerlendirme',()=>act('evaluation')),b150Btn('Renkli',()=>act('colored')),b150Btn('Metin',()=>act('text')));
+   buttons.append(b150Btn('İndir',()=>act('download')),b150Btn('Sil',()=>act('delete')));
+   row.append(text,small,buttons);b150Rows.append(row);
+  }
+  b150Msg.textContent=b150Rows.children.length?'':'Henüz kişisel kayıt yok.';
+ }catch(e){if(b150Same(s))b150Msg.textContent=b150Error(e)}finally{b150Busy=false}
+}
+b150Button.onclick=()=>{if(!b150Active())return;b150Session=token;b150Kind='game';b150Dialog.showModal();b150Load()};
+el('b150GameTab').onclick=()=>{if(b150Busy)return;b150Kind='game';b150Load()};
+el('b150ReportTab').onclick=()=>{if(b150Busy)return;b150Kind='report';b150Load()};
+el('b150Refresh').onclick=()=>b150Load();
+el('b150More').onclick=()=>b150Load(true);
+el('b150Save').onclick=async()=>{
+ const s=token;if(!b150Same(s)||b150Busy)return;
+ if(!history.length){b150Msg.textContent='Önce oyun hamlelerini girin.';return}
+ b150Busy=true;try{const d=await b150Request(s,{kind:'game'},'POST',{pgn:pgn()});b150Quota(d.quota);b150Msg.textContent=d.status==='already_saved'?'Bu PGN zaten kişisel arşivinizde.':'PGN kişisel arşive kaydedildi.'}catch(e){if(b150Same(s))b150Msg.textContent=b150Error(e)}finally{b150Busy=false}
+};
+function b150Clear(){b150Revision++;b150Session=null;b150Rows.replaceChildren();b150Msg.textContent='';el('b150Warning').textContent='';for(const k of ['Game','Report']){el('b150'+k+'Text').textContent='—';el('b150'+k+'Bar').value=0}}
+b150Dialog.addEventListener('close',b150Clear);
+setInterval(()=>{b150Button.hidden=!b150Active();if(b150Dialog.open&&(!b150Active()||b150Session!==token))b150Dialog.close()},400);
 
 window.addEventListener('pagehide',()=>{window.v4GateLock();token=null;clearLocalReports()});})();</script><style id="student-layout-v27">
 /* Sabit sıra: başlık ilk, hesap çubuğu hemen altında, tüm diğer içerikler sonra */

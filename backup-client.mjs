@@ -1,4 +1,6 @@
 // Shared transport only, each app supplies one fixed role. Never handles primary bearer tokens.
+// F10.55: F10.47 two-provider read-only policy. A status flag is not exclusive writer proof.
+const BACKUP_BUSINESS_WRITE_ENABLED=false;
 const PRIMARY='https://satranc-entegrasyon-canli-api.afaydin2423.workers.dev/api/v1/health';
 const BACKUP='https://dyupamfuquxvpjyltvri.supabase.co/functions/v1/satranc-yedek-api/v65';
 export function makeBackupClient(role,{enabled=false,fetcher=fetch,now=Date.now,delay=ms=>new Promise(r=>setTimeout(r,ms))}={}){
@@ -56,6 +58,7 @@ export function makeBackupClient(role,{enabled=false,fetcher=fetch,now=Date.now,
  }
  async function request(action,method='GET',payload,query='',text=false){
   if(!active()){clear();throw Error('session_expired')}
+  if(method!=='GET'&&!BACKUP_BUSINESS_WRITE_ENABLED)throw Error('shared_write_unavailable');
   const current=token,rev=revision;
   if(method==='POST'&&action!=='sync'&&await check()!=='backup_available')throw Error('primary_recovery_or_backup_closed');
   if(rev!==revision||!active())throw Error('session_changed');
@@ -73,6 +76,7 @@ export function makeBackupClient(role,{enabled=false,fetcher=fetch,now=Date.now,
   try{const r=await fetchJson(BACKUP+'/'+role+'/logout',{method:'POST',auth:t});return r.ok&&r.data?.status==='ok'}catch{return false}
  }
  async function syncRequest(proof,method='GET',payload,guard=()=>false){
+  if(!BACKUP_BUSINESS_WRITE_ENABLED)throw Error('shared_write_unavailable');
   if(!enabled||typeof proof!=='string'||proof.length>4096||!/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(proof)||!guard()||await check()!=='primary_healthy'||!guard())throw Error('sync_unavailable');
   const r=await fetchJson(BACKUP+'/'+role+'/sync',{method,payload,proof});
   if(!r.ok)throw Error(r.status===409?'record_conflict':'sync_unavailable');
@@ -101,7 +105,7 @@ export function makeBackupClient(role,{enabled=false,fetcher=fetch,now=Date.now,
  }
  const archive={historyGames:options=>archiveList('games',options),historyReports:options=>archiveList('reports',options),historyGame:archiveGame,
   historyReportSource:id=>request('history/report-source','GET',null,archiveQuery({id}),true)};
- const base={...archive,check,recoveryReady:()=>recoveryReady,login,logout,active,identity:()=>active()?{...identity}:null,syncPlan:(proof,guard)=>syncRequest(proof,'GET',null,guard),acknowledge:(body,proof,guard)=>syncRequest(proof,'POST',body,guard)};
+ const base={...archive,check,recoveryReady:()=>BACKUP_BUSINESS_WRITE_ENABLED&&recoveryReady,businessWriteEnabled:()=>BACKUP_BUSINESS_WRITE_ENABLED,login,logout,active,identity:()=>active()?{...identity}:null,syncPlan:(proof,guard)=>syncRequest(proof,'GET',null,guard),acknowledge:(body,proof,guard)=>syncRequest(proof,'POST',body,guard)};
  if(role==='student')return {...base,
   submit:pgn=>request('games','POST',{pgn}),games:()=>request('games'),reports:()=>request('reports')};
  return {...base,

@@ -8,6 +8,7 @@ const role=root?.dataset.role;
 if(ENABLED&&root&&['student','teacher'].includes(role))mount();
 function mount(){
  const c=makeBackupClient(role,{enabled:true});
+ const readOnly=!c.businessWriteEnabled();
  root.dataset.backupEnabled='1';
  // Original V4 login lock still freezes everything outside this specific panel.
  root.inert=false;delete root.dataset.v4Frozen;
@@ -52,7 +53,7 @@ function mount(){
    if(rev!==uiRevision||closed)return;
    const expired=!c.active();
    if(expired){reset();sessionWasActive=false;}
-   const messages={invalid_credentials:'Kullanıcı adı veya şifre doğrulanamadı.',outage_not_confirmed:'Kesinti doğrulanamadı. Ana sunucuyu kullanın.',session_expired:'Yedek oturumu sona erdi. Yeniden giriş yapın.',session_denied:'Oturum veya yetki doğrulanamadı.',record_conflict:'Kayıt çakışması var. Önceki kayıt korundu.',primary_recovery_or_backup_closed:'Ana sunucu dönmüş olabilir veya yedek kullanılamıyor. Gönderim durduruldu.'};
+   const messages={shared_write_unavailable:'Yedek merkez salt okunur. Yeni kayıt veya aktarım yapılmadı.',invalid_credentials:'Kullanıcı adı veya şifre doğrulanamadı.',outage_not_confirmed:'Kesinti doğrulanamadı. Ana sunucuyu kullanın.',session_expired:'Yedek oturumu sona erdi. Yeniden giriş yapın.',session_denied:'Oturum veya yetki doğrulanamadı.',record_conflict:'Kayıt çakışması var. Önceki kayıt korundu.',primary_recovery_or_backup_closed:'Ana sunucu dönmüş olabilir veya yedek kullanılamıyor. Gönderim durduruldu.'};
    show(messages[e.message]||'Yedek işlem doğrulanamadı. Kayıt gönderildi kabul edilmedi.');
   }finally{
    if(rev!==uiRevision||closed){reset();if(!closed&&!loggingOut)show(closedMessage())}
@@ -68,12 +69,13 @@ function mount(){
    loginBox.hidden=state!=='backup_available'||c.active();
    root.hidden=state!=='backup_available'&&!c.active();
    updateBusy();
-   sync.hidden=state!=='primary_healthy';
+   sync.hidden=readOnly||state!=='primary_healthy';
    if(state==='backup_available'){
     nextRecovery=0;
     if(!c.active())show('Ana sunucu kesintisi doğrulandı. Yedek sisteme mevcut hesabınızla giriş yapabilirsiniz.');
-    else show('Yedek oturum açık. İşlemler ana sunucuya aktarılmayı bekler.');
+    else show(readOnly?'Yedek oturum açık. Kayıtlar okunabilir; yeni gönderim ve aktarım kapalı.':'Yedek oturum açık. İşlemler ana sunucuya aktarılmayı bekler.');
    }else if(state==='primary_healthy'){
+    if(readOnly){if(c.active())show('Ana sunucu geri geldi. Normal hesabınızı kullanın. Yedek kayıt aktarımı kapalı.');return;}
     const bridge=window.afaydinPrimarySyncBridge?.();
     if(!bridge){lastBridge=null;nextRecovery=0;}
     else if(!lastBridge||!lastBridge.stillSamePrimarySession()){lastBridge=bridge;nextRecovery=0;}
@@ -90,6 +92,7 @@ function mount(){
   }finally{checking=false}
  }
  async function recover(bridge){
+  if(readOnly)throw Error('shared_write_unavailable');
   if(!bridge)throw Error('primary_login_required');
   const start=uiRevision;
   const current=()=>!closed&&!loggingOut&&start===uiRevision&&bridge.stillSamePrimarySession();
@@ -108,7 +111,7 @@ function mount(){
   try{
    const a=await c.login(user.value.trim(),pass.value,true);
    pass.value='';user.value='';loginBox.hidden=true;ops.hidden=false;sessionWasActive=true;
-   show(a.full_name?'Yedek öğrenci oturumu açıldı: '+a.full_name:'Yedek oturum açıldı.');
+   show(readOnly?'Yedek oturum salt okunur açıldı. Yeni gönderim ve aktarım kapalı.':(a.full_name?'Yedek öğrenci oturumu açıldı: '+a.full_name:'Yedek oturum açıldı.'));
    await list();
   }finally{pass.value=''}
  }));
@@ -214,7 +217,9 @@ function mount(){
    pgn.value=window.pgn();
   }));
   const send=add('button','Oyunu yedek kuyruğa gönder',ops);send.type='button';
+  if(readOnly){pgn.disabled=true;file.disabled=true;copy.disabled=true;send.disabled=true;add('p','Salt okunur yedek: yeni PGN gönderilemez. Oyun dosyanızı ana sistem dönene kadar saklayın.',ops);}
   send.addEventListener('click',()=>run(async()=>{
+   if(readOnly)throw Error('shared_write_unavailable');
    if(!pgn.value.trim()||new TextEncoder().encode(pgn.value).length>60000)throw Error('invalid_pgn');
    if(!confirm('Bu oyunu mevcut yedek öğrenci hesabınızla göndermek istiyor musunuz?'))return;
    const r=await c.submit(pgn.value);
@@ -228,11 +233,13 @@ function mount(){
   open.addEventListener('click',()=>run(async()=>{
    if(!selection||typeof window.afaydinBackupOpenBoard!=='function')throw Error('missing_game');
    if(window.afaydinBackupOpenBoard(selection.pgn)!==true)return;
-   show('Oyun analiz tahtasına aktarıldı. Yedek rapor yalnızca seçilen oyun için gönderilir.');
+   show(readOnly?'Oyun analiz tahtasına aktarıldı. Yedek rapor gönderimi kapalı.':'Oyun analiz tahtasına aktarıldı. Yedek rapor yalnızca seçilen oyun için gönderilir.');
   }));
   var note=add('textarea','',ops);note.rows=5;note.placeholder='Öğrenciye gönderilecek düz metin rapor';note.setAttribute('aria-label','Yedek analiz raporu');privateInputs.push(note);
   const send=add('button','Raporu yedek kuyruğa gönder',ops);send.type='button';
+  if(readOnly){note.disabled=true;send.disabled=true;add('p','Salt okunur yedek: yeni rapor gönderimi kapalı. Mevcut raporlar korunur.',ops);}
   send.addEventListener('click',()=>run(async()=>{
+   if(readOnly)throw Error('shared_write_unavailable');
    if(!selection||!note.value.trim())throw Error('missing_report');
    if(!confirm('Bu rapor seçili öğrenci oyununa gönderilecek. Onaylıyor musunuz?'))return;
    const r=await c.publish(selection.game_id,note.value);
